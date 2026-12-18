@@ -1,14 +1,22 @@
+import logging
+import tempfile
+import uuid
 from datetime import datetime
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ai.whisper.transcriber import transcribe
 from api.dependencies import get_current_user
 from core.database import get_db
 from models.consulta import Consulta
 from models.patient import Patient
 from models.user import User
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/consultas", tags=["consultas"])
 
@@ -82,6 +90,62 @@ def save_transcription(
         raise HTTPException(status_code=404, detail="Consulta no encontrada")
 
     consulta.transcription = body.get("transcription", "")
+    consulta.status = "transcrita"
+    db.commit()
+    db.refresh(consulta)
+    return consulta
+
+
+ALLOWED_AUDIO_TYPES = {
+    "audio/webm",
+    "audio/ogg",
+    "audio/wav",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+}
+
+
+@router.post("/{consulta_id}/audio", response_model=ConsultaResponse)
+async def upload_and_transcribe(
+    consulta_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> Consulta:
+    """Recibe el audio grabado, lo transcribe con Whisper y guarda el texto.
+
+    El archivo temporal se elimina siempre tras el proceso (privacidad).
+    """
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+
+    content_type = (file.content_type or "").split(";")[0].strip()
+    if content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(status_code=415, detail=f"Tipo de audio no soportado: {content_type}")
+
+    suffix = Path(file.filename or "audio.webm").suffix or ".webm"
+    tmp_path = Path(tempfile.gettempdir()) / f"consulta_{consulta_id}_{uuid.uuid4().hex}{suffix}"
+
+    try:
+        tmp_path.write_bytes(await file.read())
+
+        consulta.status = "procesando"
+        db.commit()
+
+        # La transcripcion es bloqueante: se ejecuta en el threadpool
+        text = await run_in_threadpool(transcribe, str(tmp_path))
+    except Exception:
+        logger.exception("Fallo la transcripcion de la consulta %s", consulta_id)
+        consulta.status = "pendiente"
+        db.commit()
+        raise HTTPException(status_code=500, detail="Error al transcribir el audio") from None
+    finally:
+        # Siempre se borra el audio temporal (dato sensible)
+        tmp_path.unlink(missing_ok=True)
+
+    consulta.transcription = text
     consulta.status = "transcrita"
     db.commit()
     db.refresh(consulta)

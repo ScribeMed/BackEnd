@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ai.ner.extractor import extract_entities
 from ai.whisper.transcriber import transcribe
 from api.dependencies import get_current_user
 from core.database import get_db
@@ -19,6 +20,21 @@ from models.user import User
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/consultas", tags=["consultas"])
+
+
+class EntityResponse(BaseModel):
+    text: str
+    label: str
+    label_name: str
+    start: int
+    end: int
+
+
+class EntitiesResponse(BaseModel):
+    consulta_id: int
+    transcription: str
+    entities: list[EntityResponse]
+    count: int
 
 
 class ConsultaCreate(BaseModel):
@@ -104,6 +120,28 @@ ALLOWED_AUDIO_TYPES = {
     "audio/mp4",
     "audio/x-m4a",
 }
+
+
+@router.get("/{consulta_id}/entidades", response_model=EntitiesResponse)
+def get_entities(
+    consulta_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> EntitiesResponse:
+    """Ejecuta el pipeline NER (medspacy + spaCy) sobre la transcripcion."""
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+    if not consulta.transcription:
+        raise HTTPException(status_code=409, detail="La consulta aun no tiene transcripcion")
+
+    entities = extract_entities(consulta.transcription)
+    return EntitiesResponse(
+        consulta_id=consulta.id,
+        transcription=consulta.transcription,
+        entities=[EntityResponse(**e) for e in entities],
+        count=len(entities),
+    )
 
 
 @router.post("/{consulta_id}/audio", response_model=ConsultaResponse)

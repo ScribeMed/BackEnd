@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Entorno
+.env
+
+# Modelos de IA (grandes, no van al repo)
+ai_models/
+*.gguf
+*.safetensors
+data/chromadb/
+credentials/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store

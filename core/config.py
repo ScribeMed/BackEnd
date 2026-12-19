@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     google_credentials_file: str = "./credentials/service-account.json"
     google_drive_folder_id: str = ""
 
+    # === Semilla de admin (HU23: bootstrap del primer administrador) ===
+    # Solo se crea si no existe NINGUN usuario con rol admin en la BD.
+    # Cambia estas credenciales en produccion.
+    seed_admin_username: str = "admin"
+    seed_admin_password: str = "admin12345"
+
     # === General ===
     environment: str = "development"
     debug: bool = True

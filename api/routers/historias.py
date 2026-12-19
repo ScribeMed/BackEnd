@@ -5,8 +5,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ai.fhir.mapper import summarize
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, require_role
 from core.database import get_db
+from core.security import Role
 from models.consulta import Consulta
 from models.historia import Historia
 from models.user import User
@@ -63,9 +64,12 @@ def update_fhir(
     historia_id: int,
     body: dict,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_role(Role.medico, Role.admin)),
 ) -> Historia:
-    """Actualiza el JSON FHIR de la historia (edicion del medico, Sprint 4)."""
+    """Actualiza el JSON FHIR de la historia (edicion del medico, Sprint 4).
+
+    HU23: solo medico/admin pueden editar; enfermeria es solo lectura.
+    """
     historia = db.get(Historia, historia_id)
     if historia is None:
         raise HTTPException(status_code=404, detail="Historia no encontrada")

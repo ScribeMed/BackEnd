@@ -3,6 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from api.dependencies import get_current_user_optional
 from core.database import get_db
 from core.security import Role, create_access_token, hash_password, verify_password
 from models.user import User
@@ -25,7 +26,18 @@ class TokenResponse(BaseModel):
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(body: RegisterRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def register(
+    body: RegisterRequest,
+    db: Session = Depends(get_db),
+    current: User | None = Depends(get_current_user_optional),
+) -> TokenResponse:
+    # HU23: registrar usuarios con rol admin solo esta permitido a admins.
+    if body.role is Role.admin and (current is None or current.role != Role.admin.value):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No cuenta con permisos para realizar esta acción",
+        )
+
     if db.query(User).filter(User.username == body.username).first():
         raise HTTPException(status_code=409, detail="El usuario ya existe")
 

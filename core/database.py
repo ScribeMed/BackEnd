@@ -1,9 +1,13 @@
 from collections.abc import Generator
 
+import logging
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from core.config import settings
+
+logger = logging.getLogger(__name__)
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 
@@ -28,7 +32,6 @@ def init_db() -> None:
     import models  # noqa: F401  (registra los modelos en Base.metadata)
 
     Base.metadata.create_all(bind=engine)
-
     # Migracion ligera (sin alembic): columnas anadidas despues de la creacion.
     # create_all() no altera tablas existentes, por eso se ejecuta explicitamente.
     from sqlalchemy import text
@@ -40,3 +43,41 @@ def init_db() -> None:
                 "JSONB NOT NULL DEFAULT '{}'::jsonb"
             )
         )
+        # HU17: consentimiento informado del paciente (atestado por el medico)
+        conn.execute(
+            text(
+                "ALTER TABLE consultas ADD COLUMN IF NOT EXISTS consentimiento "
+                "BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+        )
+
+    _seed_admin()
+
+
+def _seed_admin() -> None:
+    """Crea el primer administrador si no existe ninguno (HU23).
+
+    Sin admin no seria posible registrar usuarios con rol admin despues
+    de restringir /register. Credenciales configurables en .env.
+    """
+    from core.security import hash_password
+    from models.user import User
+
+    db = SessionLocal()
+    try:
+        if db.query(User).filter(User.role == "admin").first() is not None:
+            return
+        admin = User(
+            username=settings.seed_admin_username,
+            full_name="Administrador ScribeMed",
+            hashed_password=hash_password(settings.seed_admin_password),
+            role="admin",
+        )
+        db.add(admin)
+        db.commit()
+        logger.info(
+            "Admin sembrado: %s (cambia la contrasena en produccion)",
+            settings.seed_admin_username,
+        )
+    finally:
+        db.close()

@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from ai.ner.extractor import extract_entities
 from ai.fhir.mapper import summarize
 from ai.whisper.transcriber import transcribe
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, require_role
 from core.database import get_db
+from core.security import Role
 from models.consulta import Consulta
 from models.historia import Historia
 from models.patient import Patient
@@ -52,6 +53,8 @@ class HistoriaGeneradaResponse(BaseModel):
 
 class ConsultaCreate(BaseModel):
     patient_id: int
+    # HU17: consentimiento informado atestiguado por el medico
+    consentimiento: bool = False
 
 
 class ConsultaResponse(BaseModel):
@@ -60,6 +63,7 @@ class ConsultaResponse(BaseModel):
     medico_id: int
     status: str
     transcription: str | None
+    consentimiento: bool
     created_at: datetime
     updated_at: datetime
 
@@ -79,6 +83,7 @@ def create_consulta(
         patient_id=body.patient_id,
         medico_id=current_user.id,
         status="pendiente",
+        consentimiento=body.consentimiento,
     )
     db.add(consulta)
     db.commit()
@@ -162,15 +167,24 @@ async def upload_and_transcribe(
     consulta_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_role(Role.medico, Role.admin)),
 ) -> Consulta:
     """Recibe el audio grabado, lo transcribe con Whisper y guarda el texto.
 
     El archivo temporal se elimina siempre tras el proceso (privacidad).
+    Requiere consentimiento informado registrado (HU17) y rol medico/admin
+    (HU23: enfermeria es solo lectura).
     """
     consulta = db.get(Consulta, consulta_id)
     if consulta is None:
         raise HTTPException(status_code=404, detail="Consulta no encontrada")
+
+    # HU17: sin consentimiento no se captura audio
+    if not consulta.consentimiento:
+        raise HTTPException(
+            status_code=409,
+            detail="Se requiere consentimiento del paciente para iniciar la captura de audio",
+        )
 
     content_type = (file.content_type or "").split(";")[0].strip()
     if content_type not in ALLOWED_AUDIO_TYPES:
@@ -235,7 +249,7 @@ def get_historia_by_consulta(
 async def generate_historia_endpoint(
     consulta_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_role(Role.medico, Role.admin)),
 ) -> HistoriaGeneradaResponse:
     """Pipeline completo: transcripcion + NER -> RAG -> Qwen2.5 -> FHIR R4.
 

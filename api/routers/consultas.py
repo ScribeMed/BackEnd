@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -325,4 +326,137 @@ async def generate_historia_endpoint(
             {"id": f["id"], "title": f["title"], "type": f["type"], "score": f["score"]}
             for f in fragmentos
         ],
+    )
+
+
+@router.get("/{consulta_id}/pdf")
+def download_historia_pdf(
+    consulta_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> Response:
+    """Descarga el PDF de la historia clinica de la consulta (Sprint 6)."""
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+
+    historia = db.query(Historia).filter(Historia.consulta_id == consulta_id).first()
+    if historia is None or not historia.contenido:
+        raise HTTPException(
+            status_code=404, detail="La consulta aun no tiene historia clinica"
+        )
+
+    paciente = consulta.patient
+    medico = db.get(User, consulta.medico_id)
+
+    patient_data = {
+        "id": paciente.id,
+        "first_name": paciente.first_name,
+        "last_name": paciente.last_name,
+        "dni": paciente.dni,
+        "birth_date": paciente.birth_date,
+        "sex": paciente.sex,
+        "consulta_id": consulta_id,
+    }
+
+    from ai.pdf.generator import generate_pdf
+
+    try:
+        pdf_bytes = generate_pdf(
+            contenido=historia.contenido,
+            fhir_bundle=historia.fhir_json or {},
+            patient=patient_data,
+            medico_nombre=medico.full_name if medico else "",
+            fecha_consulta=consulta.created_at,
+        )
+    except Exception:
+        logger.exception("Fallo la generacion del PDF de la consulta %s", consulta_id)
+        raise HTTPException(
+            status_code=500, detail="Error al generar el PDF"
+        ) from None
+
+    filename = (
+        f"historia_consulta_{consulta_id}_"
+        f"{paciente.last_name}_{paciente.first_name}.pdf"
+    ).replace(" ", "_")
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(pdf_bytes)),
+        },
+    )
+
+
+class BackupResponse(BaseModel):
+    ok: bool
+    configured: bool
+    detail: str
+    file: dict | None = None
+
+
+@router.post("/{consulta_id}/backup", response_model=BackupResponse)
+async def backup_to_drive(
+    consulta_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> BackupResponse:
+    """Genera el PDF y lo sube a Google Drive (backup en la nube, Sprint 6).
+
+    Responde 503 si Drive no esta configurado (la app funciona igual sin backup).
+    """
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+
+    historia = db.query(Historia).filter(Historia.consulta_id == consulta_id).first()
+    if historia is None or not historia.contenido:
+        raise HTTPException(
+            status_code=404, detail="La consulta aun no tiene historia clinica"
+        )
+
+    from ai.backup import drive
+    from ai.pdf.generator import generate_pdf
+
+    if not drive.is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Backup a Google Drive no configurado. Define "
+                "GOOGLE_CREDENTIALS_FILE y GOOGLE_DRIVE_FOLDER_ID en .env"
+            ),
+        )
+
+    paciente = consulta.patient
+    patient_data = {
+        "id": paciente.id,
+        "first_name": paciente.first_name,
+        "last_name": paciente.last_name,
+        "dni": paciente.dni,
+        "birth_date": paciente.birth_date,
+        "sex": paciente.sex,
+        "consulta_id": consulta_id,
+    }
+
+    pdf_bytes = generate_pdf(
+        contenido=historia.contenido,
+        fhir_bundle=historia.fhir_json or {},
+        patient=patient_data,
+        fecha_consulta=consulta.created_at,
+    )
+
+    filename = (
+        f"historia_consulta_{consulta_id}_"
+        f"{paciente.last_name}_{paciente.first_name}.pdf"
+    ).replace(" ", "_")
+
+    try:
+        file_info = await run_in_threadpool(drive.upload_pdf, pdf_bytes, filename)
+    except drive.BackupError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    return BackupResponse(
+        ok=True, configured=True, detail="PDF subido a Google Drive", file=file_info
     )

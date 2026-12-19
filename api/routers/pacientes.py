@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from api.dependencies import get_current_user
 from core.database import get_db
+from models.consulta import Consulta
+from models.historia import Historia
 from models.patient import Patient
 from models.user import User
 
@@ -27,6 +29,19 @@ class PatientResponse(BaseModel):
     dni: str
     birth_date: date
     sex: str
+
+    model_config = {"from_attributes": True}
+
+
+class PatientConsultaResponse(BaseModel):
+    id: int
+    patient_id: int
+    medico_id: int
+    status: str
+    transcription: str | None
+    created_at: datetime
+    updated_at: datetime
+    historia_id: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -65,3 +80,42 @@ def get_patient(
     if patient is None:
         raise HTTPException(status_code=404, detail="Paciente no encontrado")
     return patient
+
+
+@router.get("/{patient_id}/consultas", response_model=list[PatientConsultaResponse])
+def list_patient_consultas(
+    patient_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[dict]:
+    """Historial de consultas del paciente (con id de historia si existe)."""
+    if db.get(Patient, patient_id) is None:
+        raise HTTPException(status_code=404, detail="Paciente no encontrado")
+
+    consultas = (
+        db.query(Consulta)
+        .filter(Consulta.patient_id == patient_id)
+        .order_by(Consulta.created_at.desc())
+        .all()
+    )
+
+    historia_ids = {
+        h.consulta_id: h.id
+        for h in db.query(Historia).filter(
+            Historia.consulta_id.in_([c.id for c in consultas])
+        )
+    } if consultas else {}
+
+    return [
+        {
+            "id": c.id,
+            "patient_id": c.patient_id,
+            "medico_id": c.medico_id,
+            "status": c.status,
+            "transcription": c.transcription,
+            "created_at": c.created_at,
+            "updated_at": c.updated_at,
+            "historia_id": historia_ids.get(c.id),
+        }
+        for c in consultas
+    ]

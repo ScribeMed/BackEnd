@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ai.fhir.mapper import summarize
 from api.dependencies import get_current_user
 from core.database import get_db
 from models.consulta import Consulta
@@ -21,6 +22,7 @@ class HistoriaResponse(BaseModel):
     id: int
     consulta_id: int
     fhir_json: dict
+    contenido: dict
     status: str
     created_at: datetime
     updated_at: datetime

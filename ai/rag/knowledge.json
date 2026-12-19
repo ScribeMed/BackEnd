@@ -1,0 +1,77 @@
+[
+  {
+    "id": "ej-hipertension",
+    "type": "ejemplo",
+    "title": "Consulta por hipertension no controlada",
+    "transcripcion": "Buenos dias doctor, vengo porque hace una semana me mide la presion alta, me salio 160 sobre 100. Me duele un poco la cabeza por las mananas y tengo mareos. Tomo losartan de 50 mg pero a veces se me olvida. Mi padre era hipertenso. No tomo alcohol ni fumo.",
+    "historia": {
+      "motivo_consulta": "Control de presion arterial y cefalea matutina",
+      "sintomas": ["cefalea matutina", "mareos", "hipertension arterial"],
+      "antecedentes": ["hipertension arterial en tratamiento con losartan 50 mg", "antecedente familiar: padre hipertenso"],
+      "examen_fisico": "PA 160/100 mmHg. Paciente consciente, orientado, sin signos de focalizacion neurologica.",
+      "diagnostico": "Hipertension arterial esencial no controlada",
+      "tratamiento": "Continuar losartan 50 mg cada 24 h, reforzar adherencia, baja de sodio, control de PA en 2 semanas",
+      "seguimiento": "Control en 15 dias con registro domiciliario de presion arterial"
+    }
+  },
+  {
+    "id": "ej-gastritis",
+    "type": "ejemplo",
+    "title": "Consulta por dolor gastrico",
+    "transcripcion": "Doctor me arde el estomago desde hace unos diez dias, sobre todo cuando como picante o tomo cafe. Me siento lleno rapido. He tomado omeprazol pero me alivia poco. No he vomitado sangre ni he hecho popo negro. Baje un kilo este mes.",
+    "historia": {
+      "motivo_consulta": "Pirosis y epigastralgia de 10 dias de evolucion",
+      "sintomas": ["ardor epigastrico", "saciedad precoz", "pirrosis"],
+      "antecedentes": ["consumo habitual de cafe y alimentos picantes", "sin antecedentes de ulceras"],
+      "examen_fisico": "Abdomen blando, depresible, epigastralgia a la palpacion superficial, sin masa ni defensa.",
+      "diagnostico": "Dispepsia funcional / gastritis",
+      "tratamiento": "Omeprazol 20 mg cada 24 h en ayunas por 4 semanas, evitar cafe y picantes, fraccionar comidas",
+      "seguimiento": "Reevaluar en 4 semanas; si persiste, considerar test de H. pylori"
+    }
+  },
+  {
+    "id": "ej-infeccion-respiratoria",
+    "type": "ejemplo",
+    "title": "Consulta por infeccion respiratoria alta",
+    "transcripcion": "Tengo tos con flema hace cuatro dias, me duele la garganta y he tenido fiebre de 38. Me siento cansado. No tengo dificultad para respirar ni dolor en el pecho. Me afeito la garganta y me duele tragar.",
+    "historia": {
+      "motivo_consulta": "Tos productiva, odinofagia y fiebre de 4 dias",
+      "sintomas": ["tos con flemas", "dolor de garganta", "fiebre 38 C", "astenia"],
+      "antecedentes": ["sin antecedentes de asma ni EPOC"],
+      "examen_fisico": "Faringe hiperemica, amigdalas sin exudados. Ruidos respiratorios conservados, sin sibilancias. T 38.0 C.",
+      "diagnostico": "Infeccion respiratoria alta / faringitis",
+      "tratamiento": "Hidratacion, paracetamol 500 mg si fiebre, reposo. No se indican antibioticos.",
+      "seguimiento": "Control en 5 dias o antes si aparece disnea o fiebre persistente"
+    }
+  },
+  {
+    "id": "minsa-hta",
+    "type": "guia",
+    "title": "MANEJO DE HIPERTENSION ARTERIAL - guia clinica MINSA",
+    "contenido": "Clasificacion de presion arterial: Normal <120/80; Elevada 120-129/<80; Hipertension etapa 1 130-139/80-89; Hipertension etapa 2 >=140/>=90; Crisis hipertensiva >180 y/o >120. Diagnostico: promedio de 2 o mas mediciones en 2 o mas consultas. Estilo de vida: reduccion de sodio a menos de 5 g/dia, dieta DASH, actividad fisica 30 min 5 dias/semana, baja de peso, limitar alcohol, dejar de fumar. Tratamiento farmacologico inicial: inhibidor de la enzima convertidora, bloqueador del receptor de angiotensina, calcio antagonista o diuretico tiazidico. Meta general <140/90 mmHg; <130/80 en diabeticos y enfermedad renal. Seguimiento cada 2 a 4 semanas hasta control."
+  },
+  {
+    "id": "minsa-dm2",
+    "type": "guia",
+    "title": "DIABETES MELLITUS TIPO 2 - guia clinica MINSA",
+    "contenido": "Criterios diagnosticos: glucosa en ayunas >=126 mg/dL, glucosa aleatoria >=200 mg/dL con sintomas, HbA1c >=6.5%, o prueba de tolerancia a la glucosa a 2 h >=200 mg/dL. Sintomas classicos: poliuria, polidipsia, perdida de peso involuntaria, vision borrosa. Manejo: metformina como primera linea si no hay contraindicacion, objetivo HbA1c <7% en adultos. Modificacion de estilo de vida: dieta equilibrada, reduccion de carbohidratos simples, actividad fisica 150 min/semana, perdida de peso del 5-10%. Control de presion arterial <130/80 mmHg y estatinas si hay riesgo cardiovascular. Seguimiento con HbA1c cada 3 meses hasta estabilizar."
+  },
+  {
+    "id": "minsa-dolor-cabeza",
+    "type": "guia",
+    "title": "CEFALEA - abordaje diagnostico",
+    "contenido": "La cefalea primaria mas frecuente es la migraine: dolor unilateral, pulsatil, de intensidad moderada a alta, 4-72 horas, con nausea, fotofobia o fonofobia. Señales de alarma que obligan a estudio urgente: cefalea brusca e intensisima en segundos (trueno), fiebre con rigidez de cuello, cefalea progresiva y persistente con vovedad, alteracion del estado de conciencia, deficit focal neurologico, cefalea en persona con cancer o inmunosuprimida, cefalea nueva en mayores de 50 anos. Tratamiento: analgesicos simples (paracetamol, ibuprofeno) en crisis; evitar abuso de analgesicos. Antecedentes a indagar: trauma, hipertension, uso de anticonceptivos, apnea del sueno, estrés."
+  },
+  {
+    "id": "minsa-alergias",
+    "type": "guia",
+    "title": "ALERGIAS MEDICAMENTOSAS - registro y vigilancia",
+    "contenido": "Registrar siempre el nombre exacto del medicamento, tipo de reaccion, tiempo de aparicion y gravedad. Reacciones graves: anafilaxia, angioedema, erupcion ampollar, fiebre por medicamento, afectacion de organos. Penicilina es la alergia mas frecuente; confirmar con historia clinica detallada porque hasta 90% de los reportes no son alergia verdadera. En FHIR se registra como AllergyIntolerance con categoria medication y criticidad. Alternativas: usar grupo quimico distinto o antibiotico de segunda linea. Evitar prescribir el medicamento sospechoso hasta reevaluacion por alergologo."
+  },
+  {
+    "id": "minsa-estructura-historia",
+    "type": "guia",
+    "title": "ESTRUCTURA DE LA HISTORIA CLINICA AMBULATORIA",
+    "contenido": "La historia clinica ambulatoria en Peru debe contener: 1) Datos de identificacion del paciente. 2) Motivo de consulta con tiempo de evolucion. 3) Anamnesis: sintomas principales, asociados, antecedentes personales, familiares, gineco-obstetricicos y alergias. 4) Examen fisico completo con signos vitales. 5) Impresion diagnostica con diagnostico presuntivo y diferenciales. 6) Plan diagnostico y tratamiento. 7) Seguimiento y indicaciones al paciente. Todo debe reflejar fielmente lo expuesto por el paciente y el medico durante la consulta; no se deben inventar datos no mencionados."
+  }
+]

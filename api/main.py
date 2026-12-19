@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from threading import Thread
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,10 +9,21 @@ from core.config import settings
 from core.database import init_db
 
 
+def _warmup_llm() -> None:
+    """Precarga Qwen2.5 en un hilo para no bloquear el arranque de la API."""
+    try:
+        from ai.llm.client import warmup
+
+        warmup()
+    except Exception:  # pragma: no cover - la API debe arrancar igual
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Crea las tablas de la BD al arrancar la aplicacion."""
+    """Crea las tablas de la BD y precarga el LLM al arrancar."""
     init_db()
+    Thread(target=_warmup_llm, daemon=True).start()
     yield
 
 

@@ -14,6 +14,8 @@ class Historia(Base):
     consulta_id: Mapped[int] = mapped_column(ForeignKey("consultas.id"), nullable=False, index=True)
     # Recursos FHIR: Patient, Condition, MedicationRequest, Observation, AllergyIntolerance
     fhir_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Historia clinica legible por el medico (salida del LLM antes del mapeo FHIR)
+    contenido: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="borrador")
     # borrador -> revision -> confirmada
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

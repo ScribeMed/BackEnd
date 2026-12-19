@@ -10,10 +10,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ai.ner.extractor import extract_entities
+from ai.fhir.mapper import summarize
 from ai.whisper.transcriber import transcribe
 from api.dependencies import get_current_user
 from core.database import get_db
 from models.consulta import Consulta
+from models.historia import Historia
 from models.patient import Patient
 from models.user import User
 
@@ -35,6 +37,16 @@ class EntitiesResponse(BaseModel):
     transcription: str
     entities: list[EntityResponse]
     count: int
+
+
+class HistoriaGeneradaResponse(BaseModel):
+    historia_id: int
+    consulta_id: int
+    status: str
+    contenido: dict
+    fhir: dict
+    fhir_summary: dict[str, int]
+    rag_context: list[dict]
 
 
 class ConsultaCreate(BaseModel):
@@ -188,3 +200,129 @@ async def upload_and_transcribe(
     db.commit()
     db.refresh(consulta)
     return consulta
+
+
+@router.get("/{consulta_id}/historia", response_model=HistoriaGeneradaResponse)
+def get_historia_by_consulta(
+    consulta_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> HistoriaGeneradaResponse:
+    """Devuelve la historia clinica ya generada para una consulta."""
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+
+    historia = db.query(Historia).filter(Historia.consulta_id == consulta_id).first()
+    if historia is None:
+        raise HTTPException(
+            status_code=404, detail="La consulta aun no tiene historia clinica"
+        )
+
+    return HistoriaGeneradaResponse(
+        historia_id=historia.id,
+        consulta_id=consulta_id,
+        status=historia.status,
+        contenido=historia.contenido or {},
+        fhir=historia.fhir_json or {},
+        fhir_summary=summarize(historia.fhir_json or {}),
+        rag_context=[],
+    )
+
+
+@router.post("/{consulta_id}/historia", response_model=HistoriaGeneradaResponse)
+async def generate_historia_endpoint(
+    consulta_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> HistoriaGeneradaResponse:
+    """Pipeline completo: transcripcion + NER -> RAG -> Qwen2.5 -> FHIR R4.
+
+    Genera (o regenera) la historia clinica de la consulta y la persiste.
+    """
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+    if not consulta.transcription:
+        raise HTTPException(
+            status_code=409, detail="La consulta aun no tiene transcripcion"
+        )
+
+    paciente = consulta.patient
+    paciente_data = {
+        "id": paciente.id,
+        "first_name": paciente.first_name,
+        "last_name": paciente.last_name,
+        "dni": paciente.dni,
+        "birth_date": paciente.birth_date,
+        "sex": paciente.sex,
+    }
+
+    consulta.status = "estructurando"
+    db.commit()
+
+    try:
+        # NER: enriquece el prompt con entidades detectadas
+        entities = extract_entities(consulta.transcription)
+
+        # RAG + LLM + mapeo FHIR (bloqueante: fuera del event loop)
+        def _run() -> tuple:
+            from ai.pipeline.generate import generate_fhir_bundle, generate_historia
+
+            historia, fragmentos = generate_historia(
+                transcripcion=consulta.transcription,
+                paciente=paciente_data,
+                entities=entities,
+            )
+            bundle, summary = generate_fhir_bundle(
+                historia=historia,
+                paciente=paciente_data,
+                medico_id=consulta.medico_id,
+                consulta_id=consulta.id,
+                fecha=consulta.created_at.date().isoformat(),
+            )
+            return historia, fragmentos, bundle, summary
+
+        historia, fragmentos, bundle, summary = await run_in_threadpool(_run)
+    except Exception as exc:
+        logger.exception("Fallo la generacion de historia de la consulta %s", consulta_id)
+        consulta.status = "transcrita"
+        db.commit()
+        from ai.llm.client import LLMError
+
+        if isinstance(exc, LLMError):
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=500, detail="Error al generar la historia clinica"
+        ) from None
+
+    contenido = historia.model_dump()
+
+    # Reutiliza la historia existente de la consulta si ya hay una
+    historia_row = (
+        db.query(Historia).filter(Historia.consulta_id == consulta.id).first()
+    )
+    if historia_row is None:
+        historia_row = Historia(consulta_id=consulta.id)
+        db.add(historia_row)
+
+    historia_row.contenido = contenido
+    historia_row.fhir_json = bundle
+    historia_row.status = "borrador"
+
+    consulta.status = "estructurada"
+    db.commit()
+    db.refresh(historia_row)
+
+    return HistoriaGeneradaResponse(
+        historia_id=historia_row.id,
+        consulta_id=consulta.id,
+        status=historia_row.status,
+        contenido=contenido,
+        fhir=bundle,
+        fhir_summary=summary,
+        rag_context=[
+            {"id": f["id"], "title": f["title"], "type": f["type"], "score": f["score"]}
+            for f in fragmentos
+        ],
+    )

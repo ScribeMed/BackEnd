@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,11 @@ class Settings(BaseSettings):
     whisper_model_path: str = "./ai_models/whisper-small"
     qwen_model_path: str = "qwen2.5:14b-instruct-q4_K_M"
     ollama_host: str = "http://localhost:11434"
+    # 8192 es el punto optimal: 4096 es mas rapido pero se queda corto para
+    # consultas largas; 32768 casi duplica el tiempo (KV cache en CPU)
+    llm_num_ctx: int = 8192
+    # Trunca transcripciones demasiado largas (deja sitio a sistema + RAG + salida)
+    llm_max_input_chars: int = 28000
 
     # === RAG / ChromaDB ===
     chromadb_path: str = "./data/chromadb"
@@ -38,6 +44,17 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @field_validator("ollama_host", mode="after")
+    @classmethod
+    def _normalize_ollama_host(cls, value: str) -> str:
+        """Ollama exporta OLLAMA_HOST sin protocolo (p. ej. "0.0.0.0:11434")."""
+        value = value.strip().rstrip("/")
+        if not value.startswith(("http://", "https://")):
+            value = f"http://{value}"
+        # 0.0.0.0 no es conectable como cliente; se usa localhost
+        value = value.replace("http://0.0.0.0", "http://127.0.0.1")
+        return value
 
 
 @lru_cache

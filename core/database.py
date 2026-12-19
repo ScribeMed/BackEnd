@@ -24,7 +24,19 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Crea las tablas (solo si no existen)."""
+    """Crea las tablas (solo si no existen) y aplica migraciones ligeras."""
     import models  # noqa: F401  (registra los modelos en Base.metadata)
 
     Base.metadata.create_all(bind=engine)
+
+    # Migracion ligera (sin alembic): columnas anadidas despues de la creacion.
+    # create_all() no altera tablas existentes, por eso se ejecuta explicitamente.
+    from sqlalchemy import text
+
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "ALTER TABLE historias ADD COLUMN IF NOT EXISTS contenido "
+                "JSONB NOT NULL DEFAULT '{}'::jsonb"
+            )
+        )

@@ -4,7 +4,7 @@ from threading import Thread
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import auth, consultas, historias, pacientes
+from api.routers import admin, auth, consultas, historias, pacientes
 from core.config import settings
 from core.database import init_db
 
@@ -48,6 +48,7 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(pacientes.router, prefix=settings.api_prefix)
 app.include_router(consultas.router, prefix=settings.api_prefix)
 app.include_router(historias.router, prefix=settings.api_prefix)
+app.include_router(admin.router, prefix=settings.api_prefix)
 
 
 @app.get(f"{settings.api_prefix}/health", tags=["health"])

@@ -57,6 +57,19 @@ def init_db() -> None:
                 "JSONB NOT NULL DEFAULT '{}'::jsonb"
             )
         )
+        # HU29: tiempos de procesamiento (transcripcion y generacion)
+        conn.execute(
+            text(
+                "ALTER TABLE consultas ADD COLUMN IF NOT EXISTS "
+                "duracion_transcripcion_s DOUBLE PRECISION"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE historias ADD COLUMN IF NOT EXISTS "
+                "duracion_generacion_s DOUBLE PRECISION"
+            )
+        )
 
     _seed_admin()
 

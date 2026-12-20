@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, Float, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -20,6 +20,8 @@ class Historia(Base):
     # borrador -> revision -> confirmada
     # HU21: secciones clinicas marcadas como revisadas por el medico
     secciones_revisadas: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # HU29: tiempo de generacion de la historia en segundos (metrica)
+    duracion_generacion_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

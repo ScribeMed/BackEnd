@@ -1,5 +1,6 @@
 import logging
 import tempfile
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -202,7 +203,9 @@ async def upload_and_transcribe(
         db.commit()
 
         # La transcripcion es bloqueante: se ejecuta en el threadpool
+        t0 = time.perf_counter()
         text = await run_in_threadpool(transcribe, str(tmp_path))
+        duracion = time.perf_counter() - t0
     except Exception:
         logger.exception("Fallo la transcripcion de la consulta %s", consulta_id)
         consulta.status = "pendiente"
@@ -214,6 +217,8 @@ async def upload_and_transcribe(
 
     consulta.transcription = text
     consulta.status = "transcrita"
+    # HU29: registra el tiempo de transcripcion para el panel de metricas
+    consulta.duracion_transcripcion_s = round(duracion, 3)
     db.commit()
     db.refresh(consulta)
     return consulta
@@ -279,6 +284,7 @@ async def generate_historia_endpoint(
     consulta.status = "estructurando"
     db.commit()
 
+    t0 = time.perf_counter()
     try:
         # NER: enriquece el prompt con entidades detectadas
         entities = extract_entities(consulta.transcription)
@@ -329,6 +335,8 @@ async def generate_historia_endpoint(
     historia_row.status = "borrador"
     # HU21: al regenerar el contenido cambia -> toca revisar de nuevo
     historia_row.secciones_revisadas = {}
+    # HU29: tiempo de generacion (NER + RAG + LLM + mapeo FHIR)
+    historia_row.duracion_generacion_s = round(time.perf_counter() - t0, 3)
 
     consulta.status = "estructurada"
     db.commit()

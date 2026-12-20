@@ -67,7 +67,9 @@ def list_patients(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ) -> list[Patient]:
-    return db.query(Patient).order_by(Patient.id.desc()).limit(100).all()
+    # El frontend filtra en vivo sobre esta lista; 1000 cubre el volumen
+    # del caso de estudio (20-24 pacientes/dia) sin perder el buscador.
+    return db.query(Patient).order_by(Patient.id.desc()).limit(1000).all()
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)

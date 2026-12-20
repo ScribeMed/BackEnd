@@ -18,6 +18,8 @@ class Historia(Base):
     contenido: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="borrador")
     # borrador -> revision -> confirmada
+    # HU21: secciones clinicas marcadas como revisadas por el medico
+    secciones_revisadas: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "fewshot-hta",
+    "fuente": "ai/rag/knowledge.json (ejemplo few-shot)",
+    "text": "Buenos dias doctor, vengo porque hace una semana me mide la presion alta, me salio 160 sobre 100. Me duele un poco la cabeza por las mananas y tengo mareos. Tomo losartan de 50 mg pero a veces se me olvida. Mi padre era hipertenso. No tomo alcohol ni fumo."
+  },
+  {
+    "id": "fewshot-gastritis",
+    "fuente": "ai/rag/knowledge.json (ejemplo few-shot)",
+    "text": "Doctor me arde el estomago desde hace unos diez dias, sobre todo cuando como picante o tomo cafe. Me siento lleno rapido. He tomado omeprazol pero me alivia poco. No he vomitado sangre ni he hecho popo negro. Baje un kilo este mes."
+  },
+  {
+    "id": "fewshot-respiratoria",
+    "fuente": "ai/rag/knowledge.json (ejemplo few-shot)",
+    "text": "Tengo tos con flema hace cuatro dias, me duele la garganta y he tenido fiebre de 38. Me siento cansado. No tengo dificultad para respirar ni dolor en el pecho. Me afeito la garganta y me duele tragar."
+  },
+  {
+    "id": "pipeline-hta",
+    "fuente": "scripts/test_pipeline.py",
+    "text": "Buenos dias doctor, vengo porque hace una semana me mide la presion alta, me salio 160 sobre 100. Me duele un poco la cabeza por las mananas y tengo mareos. Tomo losartan de 50 mg pero a veces se me olvida. Mi padre era hipertenso. Ademas soy alergico a la penicilina, me salen ronchas. No tomo alcohol ni fumo. Esta semana he dormido mal."
+  },
+  {
+    "id": "clip4-diabetes",
+    "fuente": "scripts/wer/referencias.txt (clip4)",
+    "text": "El motivo de la consulta es control de diabetes. Mi ultima glucosa en ayunas fue 142. Tomo metformina de 850 miligramos cada 12 horas. Hago caminata tres veces por semana pero no me alcanza el tiempo. Duermo seis horas diarias."
+  },
+  {
+    "id": "nuevo-artrosis",
+    "fuente": "texto nuevo (consulta musculo-esqueletica)",
+    "text": "Tengo dolor en la rodilla derecha al subir escaleras desde hace un mes. Me han dicho que es artrosis. Tomo diclofenaco en gel. Apenas tengo fiebre."
+  },
+  {
+    "id": "nuevo-asma",
+    "fuente": "texto nuevo (consulta pediatrica)",
+    "text": "Mi hija de cinco anos tiene tos nocturna y le silba el pecho cuando respira. Tiene asma y usa salbutamol cuando tiene una crisis. No tiene fiebre."
+  },
+  {
+    "id": "nuevo-colesterol",
+    "fuente": "texto nuevo (consulta de control)",
+    "text": "Vengo por mis resultados: mi colesterol salio 240 y los trigliceridos 300. Tomo atorvastatina de 20 mg por las noches. Ademas tengo sobrepeso y me cuesta bajar de peso."
+  }
+]

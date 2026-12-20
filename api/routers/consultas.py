@@ -49,6 +49,8 @@ class HistoriaGeneradaResponse(BaseModel):
     fhir: dict
     fhir_summary: dict[str, int]
     rag_context: list[dict]
+    # HU21: secciones clinicas marcadas como revisadas por el medico
+    secciones_revisadas: dict = {}
 
 
 class ConsultaCreate(BaseModel):
@@ -242,6 +244,7 @@ def get_historia_by_consulta(
         fhir=historia.fhir_json or {},
         fhir_summary=summarize(historia.fhir_json or {}),
         rag_context=[],
+        secciones_revisadas=historia.secciones_revisadas or {},
     )
 
 
@@ -324,6 +327,8 @@ async def generate_historia_endpoint(
     historia_row.contenido = contenido
     historia_row.fhir_json = bundle
     historia_row.status = "borrador"
+    # HU21: al regenerar el contenido cambia -> toca revisar de nuevo
+    historia_row.secciones_revisadas = {}
 
     consulta.status = "estructurada"
     db.commit()
@@ -336,6 +341,7 @@ async def generate_historia_endpoint(
         contenido=contenido,
         fhir=bundle,
         fhir_summary=summary,
+        secciones_revisadas=historia_row.secciones_revisadas or {},
         rag_context=[
             {"id": f["id"], "title": f["title"], "type": f["type"], "score": f["score"]}
             for f in fragmentos

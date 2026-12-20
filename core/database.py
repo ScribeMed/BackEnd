@@ -50,6 +50,13 @@ def init_db() -> None:
                 "BOOLEAN NOT NULL DEFAULT FALSE"
             )
         )
+        # HU21: secciones clinicas (Anamnesis/Diagnostico/Tratamiento) revisadas
+        conn.execute(
+            text(
+                "ALTER TABLE historias ADD COLUMN IF NOT EXISTS secciones_revisadas "
+                "JSONB NOT NULL DEFAULT '{}'::jsonb"
+            )
+        )
 
     _seed_admin()
 

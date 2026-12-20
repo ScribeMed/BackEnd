@@ -70,6 +70,13 @@ def init_db() -> None:
                 "duracion_generacion_s DOUBLE PRECISION"
             )
         )
+        # HU22: confianza de la transcripcion ASR (promedio avg_logprob)
+        conn.execute(
+            text(
+                "ALTER TABLE consultas ADD COLUMN IF NOT EXISTS "
+                "confianza_asr DOUBLE PRECISION"
+            )
+        )
 
     _seed_admin()
 

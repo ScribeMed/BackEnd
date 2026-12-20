@@ -3,10 +3,10 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
-from ai.fhir.mapper import summarize
+from ai.fhir.mapper import HistoriaClinica, build_bundle, summarize
 from api.dependencies import get_current_user, require_role
 from core.database import get_db
 from core.security import Role
@@ -53,6 +53,57 @@ class AuditEntryResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# HU11: campos de la vista de historia que el medico puede editar
+CAMPOS_EDITABLES = (
+    "motivo_consulta",
+    "sintomas",
+    "antecedentes",
+    "examen_fisico",
+    "diagnostico",
+    "tratamiento",
+    "seguimiento",
+    "alergias",
+)
+
+# HU11 escenario 2: estos campos nunca pueden quedar en blanco
+ETIQUETAS_OBLIGATORIOS = {
+    "motivo_consulta": "Motivo de consulta",
+    "diagnostico": "Diagnóstico",
+    "tratamiento": "Tratamiento",
+}
+
+# HU21: que seccion clinica desmarca cada campo editado
+SECCIONES_DE_CAMPO = {
+    "motivo_consulta": "anamnesis",
+    "sintomas": "anamnesis",
+    "antecedentes": "anamnesis",
+    "examen_fisico": "anamnesis",
+    "alergias": "anamnesis",
+    "diagnostico": "diagnostico",
+    "tratamiento": "tratamiento",
+    "seguimiento": "tratamiento",
+}
+
+
+class ContenidoUpdate(BaseModel):
+    """HU11: edicion por campo de la vista de historia clinica."""
+
+    campos: dict[str, Any]
+
+
+class ContenidoEditResponse(BaseModel):
+    """Respuesta con la historia actualizada (mismo shape que el GET)."""
+
+    historia_id: int
+    consulta_id: int
+    status: str
+    contenido: dict
+    fhir: dict
+    fhir_summary: dict[str, int]
+    secciones_revisadas: dict
+    rag_context: list[dict] = []
 
 
 def _flatten(obj: Any, prefix: str = "") -> dict[str, Any]:
@@ -147,6 +198,112 @@ def update_fhir(
             )
             db.rollback()
     return historia
+
+
+@router.put("/{historia_id}/contenido", response_model=ContenidoEditResponse)
+def update_contenido(
+    historia_id: int,
+    body: ContenidoUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role(Role.medico, Role.admin)),
+) -> ContenidoEditResponse:
+    """HU11: el medico edita un campo de la vista de historia y presiona "Aplicar".
+
+    - HU11 escenario 2: no permite vaciar los campos obligatorios
+      (mensaje literal "El campo Diagnóstico no puede estar en blanco").
+    - Reconstruye el Bundle FHIR para que ambas vistas queden sincronizadas.
+    - HU13: registra el delta campo a campo en el log de auditoria.
+    - HU21: la seccion clinica afectada vuelve a quedar sin revisar.
+    """
+    historia = db.get(Historia, historia_id)
+    if historia is None:
+        raise HTTPException(status_code=404, detail="Historia no encontrada")
+
+    claves = [k for k in body.campos if k in CAMPOS_EDITABLES]
+    if not claves:
+        raise HTTPException(
+            status_code=400, detail="No hay campos validos para actualizar"
+        )
+
+    # HU11 escenario 2: obligatorios no pueden quedar en blanco
+    for key in claves:
+        valor = body.campos[key]
+        texto = (
+            " ".join(str(v) for v in valor)
+            if isinstance(valor, list)
+            else str(valor or "")
+        )
+        if key in ETIQUETAS_OBLIGATORIOS and not texto.strip():
+            raise HTTPException(
+                status_code=400,
+                detail=f"El campo {ETIQUETAS_OBLIGATORIOS[key]} no puede estar en blanco",
+            )
+
+    contenido_antes = dict(historia.contenido or {})
+    try:
+        hc = HistoriaClinica.model_validate(
+            {**contenido_antes, **{k: body.campos[k] for k in claves}}
+        )
+    except ValidationError:
+        raise HTTPException(
+            status_code=400, detail="Valor invalido para el campo editado"
+        ) from None
+    contenido_despues = hc.model_dump()
+
+    consulta = historia.consulta
+    paciente = consulta.patient
+    paciente_data = {
+        "id": paciente.id,
+        "first_name": paciente.first_name,
+        "last_name": paciente.last_name,
+        "dni": paciente.dni,
+        "birth_date": paciente.birth_date,
+        "sex": paciente.sex,
+    }
+    bundle = build_bundle(
+        historia=hc,
+        patient=paciente_data,
+        medico_id=consulta.medico_id,
+        consulta_id=consulta.id,
+        fecha=consulta.created_at.date().isoformat(),
+    )
+
+    delta = _diff_bundle(contenido_antes, contenido_despues)
+    historia.contenido = contenido_despues
+    historia.fhir_json = bundle
+    historia.status = "revision"
+    # HU21: la seccion editada queda pendiente de revision otra vez
+    if historia.secciones_revisadas:
+        secciones = dict(historia.secciones_revisadas)
+        for key in claves:
+            seccion = SECCIONES_DE_CAMPO.get(key)
+            if seccion:
+                secciones[seccion] = False
+        historia.secciones_revisadas = secciones
+    db.commit()
+    db.refresh(historia)
+
+    # HU13 - escenario 2: si falla el log, la historia ya quedo guardada
+    if delta:
+        try:
+            db.add(AuditLog(historia_id=historia.id, user_id=user.id, diff=delta))
+            db.commit()
+        except Exception:
+            logger.exception(
+                "No se pudo escribir el audit_log de la historia %s", historia.id
+            )
+            db.rollback()
+
+    return ContenidoEditResponse(
+        historia_id=historia.id,
+        consulta_id=historia.consulta_id,
+        status=historia.status,
+        contenido=contenido_despues,
+        fhir=bundle,
+        fhir_summary=summarize(bundle),
+        secciones_revisadas=historia.secciones_revisadas or {},
+        rag_context=[],
+    )
 
 
 @router.get("/{historia_id}/audit", response_model=list[AuditEntryResponse])

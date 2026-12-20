@@ -63,7 +63,7 @@ def main() -> None:
     filas = []
     total_d = total_n = 0
     for idx, (clip, ref) in enumerate(zip(clips, refs), start=1):
-        hip = transcribe(str(clip))
+        hip, _ = transcribe(str(clip))
         r, h = normalize(ref).split(), normalize(hip).split()
         dist = edit_distance(r, h)
         wer = dist / len(r)

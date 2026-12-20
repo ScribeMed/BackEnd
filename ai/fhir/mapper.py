@@ -31,6 +31,11 @@ class HistoriaClinica(BaseModel):
     alergias: list[str] = Field(
         default_factory=list, description="Alergias medicamentosas o de otro tipo"
     )
+    # HU22: puntos dudosos o ambiguos de la transcripcion que el medico
+    # debe revisar manualmente. Se guarda solo en contenido (no va al FHIR).
+    dudas: list[str] = Field(
+        default_factory=list, description="Dudas detectadas para revision manual"
+    )
 
 
 # ---------------------------------------------------------------------------

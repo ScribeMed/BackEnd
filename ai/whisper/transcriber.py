@@ -77,11 +77,15 @@ def get_model() -> WhisperModel:
     return model
 
 
-def transcribe(audio_path: str) -> str:
+def transcribe(audio_path: str) -> tuple[str, float | None]:
     """Transcribe un archivo de audio a texto en espanol.
 
     Returns:
-        Texto transcrito completo.
+        (texto transcrito completo, confianza ASR HU22).
+
+        La confianza es el promedio de avg_logprob de los segmentos de
+        faster-whisper (valor negativo: cuanto mas cerca de 0, mejor).
+        None si no hay segmentos.
     """
     model = get_model()
     segments, info = model.transcribe(
@@ -90,10 +94,19 @@ def transcribe(audio_path: str) -> str:
         vad_filter=True,  # filtra silencios
         beam_size=5,
     )
-    text = " ".join(segment.text.strip() for segment in segments)
+    segment_list = list(segments)
+    text = " ".join(segment.text.strip() for segment in segment_list)
+    logprobs = [
+        s.avg_logprob
+        for s in segment_list
+        if getattr(s, "avg_logprob", None) is not None
+    ]
+    confianza = round(sum(logprobs) / len(logprobs), 3) if logprobs else None
     logger.info(
-        "Transcripcion finalizada: %.1fs de audio, %.1f%% de probabilidad media",
+        "Transcripcion finalizada: %.1fs de audio, %.1f%% de probabilidad media, "
+        "confianza ASR=%s",
         info.duration,
         info.language_probability * 100,
+        confianza,
     )
-    return text.strip()
+    return text.strip(), confianza

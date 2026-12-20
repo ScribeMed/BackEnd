@@ -18,6 +18,7 @@ Reglas estrictas:
 3. Responde EXCLUSIVAMENTE con un objeto JSON valido, sin markdown, sin comentarios ni texto adicional.
 4. Escribe en espanol natural, con terminologia medica apropiada.
 5. Preserva los valores numericos exactos (tension arterial, temperatura, dosis).
+6. Ademas, llena el campo "dudas": lista los puntos de la transcripcion que quedaron ambiguos, poco claros o incompletos (p. ej. nombres de medicamentos difusos, cifras que no se entienden, datos faltantes que afectan el diagnostico). Si todo es claro, dejalo como [].
 
 Formato de respuesta exacto:
 {
@@ -28,7 +29,8 @@ Formato de respuesta exacto:
   "diagnostico": "",
   "tratamiento": "",
   "seguimiento": "",
-  "alergias": []
+  "alergias": [],
+  "dudas": []
 }
 
 Donde:
@@ -39,7 +41,8 @@ Donde:
 - diagnostico: impresion diagnostica; separa varios diagnosticos con ";"
 - tratamiento: plan terapeutico; separa medicamentos con ";"
 - seguimiento: indicaciones de control y proxima cita
-- alergias: solo alergias explicitamente reportadas (medicamentos, alimentos, otros)"""
+- alergias: solo alergias explicitamente reportadas (medicamentos, alimentos, otros)
+- dudas: puntos dudosos para revision manual por el medico (HU22); [] si no hay"""
 
 
 def _build_query(transcripcion: str, entities: list[dict] | None) -> str:

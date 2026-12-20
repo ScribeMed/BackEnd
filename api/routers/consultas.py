@@ -33,6 +33,8 @@ class EntityResponse(BaseModel):
     label_name: str
     start: int
     end: int
+    # HU22: origen de la entidad (regla = alta, NER estadistico = baja)
+    confianza: str = "alta"
 
 
 class EntitiesResponse(BaseModel):
@@ -67,6 +69,8 @@ class ConsultaResponse(BaseModel):
     status: str
     transcription: str | None
     consentimiento: bool
+    # HU22: confianza de la transcripcion ASR (None si no hay audio)
+    confianza_asr: float | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -204,7 +208,7 @@ async def upload_and_transcribe(
 
         # La transcripcion es bloqueante: se ejecuta en el threadpool
         t0 = time.perf_counter()
-        text = await run_in_threadpool(transcribe, str(tmp_path))
+        text, confianza_asr = await run_in_threadpool(transcribe, str(tmp_path))
         duracion = time.perf_counter() - t0
     except Exception:
         logger.exception("Fallo la transcripcion de la consulta %s", consulta_id)
@@ -219,6 +223,8 @@ async def upload_and_transcribe(
     consulta.status = "transcrita"
     # HU29: registra el tiempo de transcripcion para el panel de metricas
     consulta.duracion_transcripcion_s = round(duracion, 3)
+    # HU22: confianza ASR para la senal de baja confianza
+    consulta.confianza_asr = confianza_asr
     db.commit()
     db.refresh(consulta)
     return consulta

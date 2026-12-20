@@ -204,6 +204,15 @@ def extract_entities(text: str) -> list[dict[str, Any]]:
             continue
         seen.add(key)
         label = ent.label_
+        # HU22: confianza por origen - las reglas de vocabulario (target_rule)
+        # son deterministicas (alta); el NER estadistico es sensible al contexto
+        # (baja) y el medico debe revisarlo manualmente.
+        if label == "SECTION":
+            confianza = "alta"
+        else:
+            confianza = (
+                "alta" if getattr(ent._, "target_rule", None) is not None else "baja"
+            )
         entities.append(
             {
                 "text": ent.text,
@@ -211,6 +220,7 @@ def extract_entities(text: str) -> list[dict[str, Any]]:
                 "label_name": LABELS.get(label, label),
                 "start": ent.start_char,
                 "end": ent.end_char,
+                "confianza": confianza,
             }
         )
 
@@ -234,6 +244,8 @@ def extract_entities(text: str) -> list[dict[str, Any]]:
                 "section": section_label,
                 "start": title.start_char,
                 "end": title.end_char,
+                # HU22: los encabezados de seccion son deterministicos
+                "confianza": "alta",
             }
         )
 

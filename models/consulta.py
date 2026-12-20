@@ -15,6 +15,10 @@ class Consulta(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pendiente")
     # pendiente -> grabando -> procesando -> transcrita -> estructurada -> confirmada
     transcription: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # HU22: confianza de la transcripcion ASR (promedio avg_logprob de
+    # faster-whisper; negativo, cuanto mas cerca de 0, mejor)
+    confianza_asr: Mapped[float | None] = mapped_column(Float, nullable=True)
     # HU17: consentimiento informado del paciente (atestado por el medico)
     consentimiento: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"

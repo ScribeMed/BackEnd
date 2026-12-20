@@ -5,10 +5,28 @@
     "text": "Buenos dias doctor, vengo porque hace una semana me mide la presion alta, me salio 160 sobre 100. Me duele un poco la cabeza por las mananas y tengo mareos. Tomo losartan de 50 mg pero a veces se me olvida. Mi padre era hipertenso. No tomo alcohol ni fumo.",
     "gold": [
       {
+        "start": 60,
+        "end": 72,
+        "label": "CONDITION",
+        "text": "presion alta"
+      },
+      {
+        "start": 149,
+        "end": 155,
+        "label": "SYMPTOM",
+        "text": "mareos"
+      },
+      {
         "start": 162,
         "end": 170,
         "label": "MEDICATION",
         "text": "losartan"
+      },
+      {
+        "start": 220,
+        "end": 230,
+        "label": "CONDITION",
+        "text": "hipertenso"
       }
     ]
   },
@@ -17,6 +35,12 @@
     "fuente": "ai/rag/knowledge.json (ejemplo few-shot)",
     "text": "Doctor me arde el estomago desde hace unos diez dias, sobre todo cuando como picante o tomo cafe. Me siento lleno rapido. He tomado omeprazol pero me alivia poco. No he vomitado sangre ni he hecho popo negro. Baje un kilo este mes.",
     "gold": [
+      {
+        "start": 10,
+        "end": 26,
+        "label": "SYMPTOM",
+        "text": "arde el estomago"
+      },
       {
         "start": 132,
         "end": 141,
@@ -35,6 +59,12 @@
         "end": 9,
         "label": "SYMPTOM",
         "text": "tos"
+      },
+      {
+        "start": 41,
+        "end": 58,
+        "label": "SYMPTOM",
+        "text": "duele la garganta"
       },
       {
         "start": 71,
@@ -62,10 +92,28 @@
     "text": "Buenos dias doctor, vengo porque hace una semana me mide la presion alta, me salio 160 sobre 100. Me duele un poco la cabeza por las mananas y tengo mareos. Tomo losartan de 50 mg pero a veces se me olvida. Mi padre era hipertenso. Ademas soy alergico a la penicilina, me salen ronchas. No tomo alcohol ni fumo. Esta semana he dormido mal.",
     "gold": [
       {
+        "start": 60,
+        "end": 72,
+        "label": "CONDITION",
+        "text": "presion alta"
+      },
+      {
+        "start": 149,
+        "end": 155,
+        "label": "SYMPTOM",
+        "text": "mareos"
+      },
+      {
         "start": 162,
         "end": 170,
         "label": "MEDICATION",
         "text": "losartan"
+      },
+      {
+        "start": 220,
+        "end": 230,
+        "label": "CONDITION",
+        "text": "hipertenso"
       },
       {
         "start": 243,
@@ -118,6 +166,12 @@
         "text": "dolor"
       },
       {
+        "start": 92,
+        "end": 100,
+        "label": "CONDITION",
+        "text": "artrosis"
+      },
+      {
         "start": 107,
         "end": 118,
         "label": "MEDICATION",
@@ -141,6 +195,12 @@
         "end": 31,
         "label": "SYMPTOM",
         "text": "tos"
+      },
+      {
+        "start": 46,
+        "end": 60,
+        "label": "SYMPTOM",
+        "text": "silba el pecho"
       },
       {
         "start": 83,

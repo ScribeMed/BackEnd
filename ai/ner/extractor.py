@@ -35,6 +35,8 @@ SYMPTOM_TERMS = [
     "tos con flemas", "dolor en el pecho", "dolor de espalda",
     "dolor de estómago", "ardor estomacal", "reflujo", "chazos",
     "ronchas", "comezón", "debilidad", "desmayo", "sensación de frío",
+    # ampliación por F1 (19/12/2026): gaps detectados en la revisión del gold
+    "mareos", "arde el estomago", "duele la garganta", "silba el pecho",
 ]
 
 CONDITION_TERMS = [
@@ -50,6 +52,8 @@ CONDITION_TERMS = [
     "dermatitis", "eczema", "prostatitis", "cistitis", "infección urinaria",
     "cáncer", "tumor", "quiste", "covid", "gastroenteritis",
     "síndrome de colon irritable", "colon irritable", "hepatitis",
+    # ampliación por F1 (19/12/2026): gaps detectados en la revisión del gold
+    "presión alta", "hipertenso", "artrosis",
 ]
 
 MEDICATION_TERMS = [

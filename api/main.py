@@ -1,5 +1,8 @@
 from contextlib import asynccontextmanager
 from threading import Thread
+from time import sleep
+
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.routers import admin, auth, consultas, historias, pacientes
 from core.config import settings
 from core.database import init_db
+
+logger = logging.getLogger(__name__)
 
 
 def _warmup_llm() -> None:
@@ -19,11 +24,45 @@ def _warmup_llm() -> None:
         pass
 
 
+def _mantenimiento() -> None:
+    """HU25/HU30: purga de temporales y respaldo programado.
+
+    Ejecuta una revision al arrancar y luego cada INTERVALO_VERIFICACION_S.
+    """
+    from core import backup as backup_core
+    from core import purge as purge_core
+    from core.database import SessionLocal
+
+    def tick() -> None:
+        db = SessionLocal()
+        try:
+            horas = purge_core.leer_edad_maxima(
+                db, settings.purga_max_age_hours
+            )
+            purga_core.purgar_archivos_temporales(db, horas)
+            backup_core.verificar_backup_programado(db)
+        finally:
+            db.close()
+
+    try:
+        tick()
+    except Exception:  # pragma: no cover - el tick nunca rompe el arranque
+        logger.exception("Fallo el tick inicial de mantenimiento (HU25/HU30)")
+
+    while True:
+        sleep(backup_core.INTERVALO_VERIFICACION_S)
+        try:
+            tick()
+        except Exception:  # pragma: no cover
+            logger.exception("Fallo un tick de mantenimiento (HU25/HU30)")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Crea las tablas de la BD y precarga el LLM al arrancar."""
     init_db()
     Thread(target=_warmup_llm, daemon=True).start()
+    Thread(target=_mantenimiento, daemon=True).start()
     yield
 
 

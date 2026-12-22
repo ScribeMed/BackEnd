@@ -6,11 +6,15 @@ Solo el rol admin puede consumir estos endpoints (HU23).
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ai.ner.extractor import extract_entities
 from api.dependencies import require_role
+from core import backup as backup_core
+from core import purge as purge_core
+from core.config import settings
 from core.database import get_db
 from core.security import Role
 from models.access import AccessLog
@@ -18,9 +22,123 @@ from models.audit import AuditLog
 from models.consulta import Consulta
 from models.historia import Historia
 from models.patient import Patient
+from models.system import SystemLog
 from models.user import User
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+class ConfigUpdate(BaseModel):
+    """HU25/HU30: politica de purga y frecuencia de respaldo."""
+
+    purga_max_age_hours: int | None = Field(None, ge=1, le=8760)
+    backup_frecuencia_dias: int | None = Field(None, ge=1, le=365)
+
+
+@router.get("/config")
+def get_config(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(Role.admin)),
+) -> dict:
+    """HU25/HU30: politica vigente + ultima ejecucion del respaldo."""
+    return {
+        "purga_max_age_hours": purge_core.leer_edad_maxima(
+            db, settings.purga_max_age_hours
+        ),
+        "backup_frecuencia_dias": backup_core.leer_frecuencia_dias(
+            db, settings.backup_frecuencia_dias
+        ),
+        "backup_ultimo": backup_core.ultimo_backup(db),
+    }
+
+
+@router.put("/config")
+def update_config(
+    body: ConfigUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(Role.admin)),
+) -> dict:
+    """HU25 esc. 1: registra la politica configurada y la aplica.
+
+    HU30: al cambiar la frecuencia, reprograma la proxima ejecucion.
+    """
+    from models.system import SystemConfig
+
+    registrada: list[str] = []
+    if body.purga_max_age_hours is not None:
+        purge_core.guardar_edad_maxima(db, body.purga_max_age_hours)
+        db.add(
+            SystemLog(
+                tipo="config",
+                detalle=(
+                    "Politica de purga configurada: permanencia maxima "
+                    f"{body.purga_max_age_hours} h"
+                ),
+                exito=True,
+            )
+        )
+        db.commit()
+        # "el sistema aplica dicha politica a los archivos temporales"
+        purge_core.purgar_archivos_temporales(db, body.purga_max_age_hours)
+        registrada.append("purga")
+
+    if body.backup_frecuencia_dias is not None:
+        backup_core.guardar_frecuencia_dias(db, body.backup_frecuencia_dias)
+        proxima = datetime.now(timezone.utc) + timedelta(
+            days=body.backup_frecuencia_dias
+        )
+        fila = db.get(SystemConfig, backup_core.CLAVE_PROXIMA)
+        if fila is None:
+            db.add(
+                SystemConfig(clave=backup_core.CLAVE_PROXIMA, valor=proxima.isoformat())
+            )
+        else:
+            fila.valor = proxima.isoformat()
+        db.add(
+            SystemLog(
+                tipo="config",
+                detalle=(
+                    "Frecuencia de respaldo configurada: cada "
+                    f"{body.backup_frecuencia_dias} dia(s)"
+                ),
+                exito=True,
+            )
+        )
+        db.commit()
+        registrada.append("backup")
+
+    if not registrada:
+        raise HTTPException(status_code=400, detail="Sin cambios que guardar")
+
+    return {
+        "purga_max_age_hours": purge_core.leer_edad_maxima(
+            db, settings.purga_max_age_hours
+        ),
+        "backup_frecuencia_dias": backup_core.leer_frecuencia_dias(
+            db, settings.backup_frecuencia_dias
+        ),
+        "backup_ultimo": backup_core.ultimo_backup(db),
+        "registrada": registrada,
+    }
+
+
+@router.get("/usuarios")
+def list_usuarios(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(Role.admin)),
+) -> list[dict]:
+    """HU23: listado de usuarios para el modulo de gestion (solo admin)."""
+    usuarios = db.scalars(select(User).order_by(User.id)).all()
+    return [
+        {
+            "id": u.id,
+            "username": u.username,
+            "full_name": u.full_name,
+            "role": u.role,
+            "creado_en": u.created_at.isoformat() if u.created_at else None,
+        }
+        for u in usuarios
+    ]
 
 
 @router.get("/metricas")

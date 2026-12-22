@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     google_credentials_file: str = "./credentials/service-account.json"
     google_drive_folder_id: str = ""
 
+    # === Mantenimiento (HU25/HU30) ===
+    # HU25: horas maximas de permanencia de los archivos temporales de audio
+    # (el admin puede cambiarlo desde el panel; este es el valor por defecto).
+    purga_max_age_hours: int = 24
+    # HU30: frecuencia de la copia de seguridad programada (dias)
+    backup_frecuencia_dias: int = 1
+
     # === Semilla de admin (HU23: bootstrap del primer administrador) ===
     # Solo se crea si no existe NINGUN usuario con rol admin en la BD.
     # Cambia estas credenciales en produccion.

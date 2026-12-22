@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     llm_num_ctx: int = 8192
     # Trunca transcripciones demasiado largas (deja sitio a sistema + RAG + salida)
     llm_max_input_chars: int = 28000
+    # HU08: limites de tiempo de generacion (dos niveles).
+    # - Primer token: el "ej. 20 segundos" de la tesis, aplicado donde tiene
+    #   sentido (Ollama caido/saturado sin devolver el primer token).
+    # - Total: calibrado con mediciones reales (promedio 92.74 s, p95 < 180 s;
+    #   ver METRICAS.md). La tesis marca 20 s como ejemplo, no como valor fijo.
+    llm_first_token_timeout: int = 20
+    llm_timeout_seconds: int = 180
 
     # === RAG / ChromaDB ===
     chromadb_path: str = "./data/chromadb"

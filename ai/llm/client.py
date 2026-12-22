@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from typing import Any
 
 import httpx
@@ -13,6 +14,13 @@ logger = logging.getLogger(__name__)
 
 class LLMError(RuntimeError):
     """Error al comunicarse con el LLM o al interpretar su respuesta."""
+
+
+class LLMTimeoutError(LLMError):
+    """La generacion excedio el limite de tiempo configurado (HU08).
+
+    Se mapea a HTTP 504 con el literal de la tesis en el router de consultas.
+    """
 
 
 def is_available() -> bool:
@@ -29,20 +37,37 @@ def is_available() -> bool:
         return False
 
 
-def generate(prompt: str, system: str | None = None, timeout: float = 600.0) -> str:
-    """Ejecuta una inferencia no-streaming contra Ollama.
+def generate(
+    prompt: str,
+    system: str | None = None,
+    timeout: float | None = None,
+    first_token_timeout: float | None = None,
+) -> str:
+    """Ejecuta una inferencia streaming contra Ollama con doble timeout (HU08).
 
     Args:
         prompt: Mensaje del usuario.
         system: Instrucciones de sistema (opcional).
-        timeout: Segundos maximos de espera (carga inicial del modelo 14B).
+        timeout: Segundos maximos de generacion total
+            (default: ``settings.llm_timeout_seconds``).
+        first_token_timeout: Segundos maximos de espera del primer token
+            (default: ``settings.llm_first_token_timeout``). Detecta Ollama
+            caido o saturado antes de consumir el tope total.
 
     Returns:
         Texto generado por el modelo.
 
     Raises:
+        LLMTimeoutError: si se supera el primer token o el tope total.
         LLMError: si Ollama no responde o devuelve error.
     """
+    total = float(timeout) if timeout is not None else float(settings.llm_timeout_seconds)
+    first_token = (
+        float(first_token_timeout)
+        if first_token_timeout is not None
+        else float(settings.llm_first_token_timeout)
+    )
+
     messages: list[dict[str, str]] = []
     if system:
         messages.append({"role": "system", "content": system})
@@ -51,7 +76,7 @@ def generate(prompt: str, system: str | None = None, timeout: float = 600.0) -> 
     payload = {
         "model": settings.qwen_model_path,
         "messages": messages,
-        "stream": False,
+        "stream": True,
         "format": "json",  # fuerza salida JSON valida
         # num_ctx=8192: libera KV cache y sube de 5.9 a 9 tok/s (mas capas en GPU)
         "options": {"temperature": 0.2, "num_ctx": settings.llm_num_ctx},
@@ -59,27 +84,64 @@ def generate(prompt: str, system: str | None = None, timeout: float = 600.0) -> 
         "keep_alive": "30m",
     }
 
+    started = time.monotonic()
+    deadline = started + total
+    parts: list[str] = []
+    eval_count = 0
+    total_duration = 0
+
     try:
-        with httpx.Client(timeout=httpx.Timeout(timeout, connect=10.0)) as client:
-            resp = client.post(f"{settings.ollama_host}/api/chat", json=payload)
-            resp.raise_for_status()
+        with httpx.Client(
+            timeout=httpx.Timeout(first_token, connect=10.0)
+        ) as client:
+            with client.stream(
+                "POST", f"{settings.ollama_host}/api/chat", json=payload
+            ) as resp:
+                resp.raise_for_status()
+                for line in resp.iter_lines():
+                    if not line.strip():
+                        continue
+                    # Tope total: cancela la generacion (HU08)
+                    if time.monotonic() > deadline:
+                        raise LLMTimeoutError(
+                            f"El LLM excedio el tiempo maximo de {total:.0f} s"
+                        )
+                    try:
+                        chunk = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if chunk.get("error"):
+                        raise LLMError(f"Ollama devolvio error: {chunk['error']}")
+                    content = chunk.get("message", {}).get("content", "")
+                    if content:
+                        parts.append(content)
+                    if chunk.get("done"):
+                        eval_count = chunk.get("eval_count") or 0
+                        total_duration = chunk.get("total_duration") or 0
+    except (LLMTimeoutError, LLMError):
+        raise
+    except httpx.TimeoutException as exc:
+        elapsed = time.monotonic() - started
+        if not parts:
+            raise LLMTimeoutError(
+                f"El LLM no devolvio el primer token en {first_token:.0f} s"
+            ) from exc
+        raise LLMTimeoutError(
+            f"La generacion se interrumpio tras {elapsed:.0f} s sin datos"
+        ) from exc
     except httpx.HTTPError as exc:
         raise LLMError(f"Ollama no disponible: {exc}") from exc
 
-    data = resp.json()
-    if data.get("error"):
-        raise LLMError(f"Ollama devolvio error: {data['error']}")
-
-    content = data.get("message", {}).get("content", "")
-    if not content.strip():
+    content_text = "".join(parts)
+    if not content_text.strip():
         raise LLMError("El modelo devolvio una respuesta vacia")
 
     logger.info(
         "LLM respondio (%d tokens eval, %.1f s)",
-        data.get("eval_count", 0),
-        data.get("total_duration", 0) / 1e9,
+        eval_count,
+        total_duration / 1e9,
     )
-    return content
+    return content_text
 
 
 def warmup() -> None:
@@ -92,7 +154,13 @@ def warmup() -> None:
         logger.warning("Ollama no disponible; el pipeline IA estara deshabilitado")
         return
     try:
-        generate(prompt='Responde exactamente: "listo"', timeout=900)
+        # La carga en frio del modelo 14B puede tardar 1-3 min: aqui se
+        # relajan los dos limites de la HU08 (no es una consulta real).
+        generate(
+            prompt='Responde exactamente: "listo"',
+            timeout=900,
+            first_token_timeout=900,
+        )
         logger.info("Modelo LLM precargado y listo")
     except LLMError as exc:
         logger.warning("No se pudo precargar el modelo: %s", exc)

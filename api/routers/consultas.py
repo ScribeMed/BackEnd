@@ -318,8 +318,17 @@ async def generate_historia_endpoint(
         logger.exception("Fallo la generacion de historia de la consulta %s", consulta_id)
         consulta.status = "transcrita"
         db.commit()
-        from ai.llm.client import LLMError
+        from ai.llm.client import LLMError, LLMTimeoutError
 
+        if isinstance(exc, LLMTimeoutError):
+            # HU08: literal exacto del criterio de aceptacion de la tesis
+            raise HTTPException(
+                status_code=504,
+                detail=(
+                    "El servicio de inteligencia artificial tardó demasiado, "
+                    "presione el botón para reintentar"
+                ),
+            ) from None
         if isinstance(exc, LLMError):
             raise HTTPException(status_code=503, detail=str(exc)) from None
         raise HTTPException(

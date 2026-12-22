@@ -6,6 +6,7 @@ uvicorn) y el admin sembrado por defecto.
 """
 
 import uuid
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -170,3 +171,51 @@ def test_hu29_entidades_refleja_transcripciones():
     # (solo se analizan las ultimas 100)
     assert body["entidades"]["textos_analizados"] >= 0
     assert isinstance(extract_entities("Tiene fiebre y tos seca"), list)
+
+
+# ── HU29: periodo de analisis (desde/hasta) ─────────────────────────
+
+
+def test_hu29_periodo_vacio_da_ceros():
+    """Un periodo sin registros agrega en cero (el UI muestra el literal
+    'No existen datos suficientes para generar metricas')."""
+    admin = _admin_headers()
+    r = client.get(
+        "/api/v1/admin/metricas",
+        headers=admin,
+        params={"desde": "2000-01-01", "hasta": "2000-01-02"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["volumen"]["consultas"] == 0
+    assert body["volumen"]["historias"] == 0
+    assert body["volumen"]["usuarios"] == 0
+    assert body["entidades"]["total"] == 0
+    assert body["ediciones"]["campos_editados"] == 0
+    assert body["ediciones"]["auditorias"] == 0
+    assert body["tiempos"]["transcripcion_muestras"] == 0
+
+
+def test_hu29_periodo_actual_incluye_lo_reciente():
+    """Un rango que cubre hoy incluye los registros creados en esta sesion."""
+    admin = _admin_headers()
+    hoy = date.today()
+    r = client.get(
+        "/api/v1/admin/metricas",
+        headers=admin,
+        params={
+            "desde": (hoy - timedelta(days=1)).isoformat(),
+            "hasta": (hoy + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["volumen"]["usuarios"] >= 1
+
+
+def test_hu29_periodo_formato_invalido():
+    admin = _admin_headers()
+    r = client.get(
+        "/api/v1/admin/metricas", headers=admin, params={"desde": "no-fecha"}
+    )
+    assert r.status_code == 400
+    assert "fecha" in r.json()["detail"].lower()

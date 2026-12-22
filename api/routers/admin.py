@@ -3,7 +3,9 @@
 Solo el rol admin puede consumir estos endpoints (HU23).
 """
 
-from fastapi import APIRouter, Depends
+from datetime import date, datetime, time, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -23,6 +25,8 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 @router.get("/metricas")
 def get_metricas(
+    desde: str | None = Query(None),
+    hasta: str | None = Query(None),
     db: Session = Depends(get_db),
     _: User = Depends(require_role(Role.admin)),
 ) -> dict:
@@ -32,20 +36,75 @@ def get_metricas(
       (misma funcion productiva que usa el pipeline).
     - Ediciones: derivadas del audit_log (HU13) e historias confirmadas.
     - Tiempos: promedios de transcripcion y de generacion de historia.
+    - Periodo opcional (desde/hasta, YYYY-MM-DD): filtra todas las
+      agregaciones; sin historias/consultas en el periodo el frontend
+      muestra el literal HU29 "No existen datos suficientes...".
     """
+    # ── Periodo opcional (HU29) ─────────────────────────────────────
+    try:
+        d_desde = date.fromisoformat(desde) if desde else None
+        d_hasta = date.fromisoformat(hasta) if hasta else None
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail="Formato de fecha invalido (YYYY-MM-DD)"
+        )
+    inicio = (
+        datetime.combine(d_desde, time.min, tzinfo=timezone.utc)
+        if d_desde
+        else None
+    )
+    fin = (
+        datetime.combine(d_hasta + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        if d_hasta
+        else None
+    )
+
+    def conds(col) -> list:
+        c = []
+        if inicio is not None:
+            c.append(col >= inicio)
+        if fin is not None:
+            c.append(col < fin)
+        return c
+
+    c_consulta = conds(Consulta.created_at)
+    c_historia = conds(Historia.created_at)
+    c_audit = conds(AuditLog.created_at)
+    c_acceso = conds(AccessLog.created_at)
+    c_usuario = conds(User.created_at)
+    c_paciente = conds(Patient.created_at)
+
     # ── Volumen ────────────────────────────────────────────────────
-    n_consultas = db.scalar(func.count(func.distinct(Consulta.id))) or 0
-    n_historias = db.scalar(func.count(func.distinct(Historia.id))) or 0
-    n_usuarios = db.scalar(func.count(func.distinct(User.id))) or 0
-    n_pacientes = db.scalar(func.count(func.distinct(Patient.id))) or 0
+    n_consultas = (
+        db.scalar(
+            select(func.count(func.distinct(Consulta.id))).where(*c_consulta)
+        )
+        or 0
+    )
+    n_historias = (
+        db.scalar(
+            select(func.count(func.distinct(Historia.id))).where(*c_historia)
+        )
+        or 0
+    )
+    n_usuarios = (
+        db.scalar(select(func.count(func.distinct(User.id))).where(*c_usuario)) or 0
+    )
+    n_pacientes = (
+        db.scalar(
+            select(func.count(func.distinct(Patient.id))).where(*c_paciente)
+        )
+        or 0
+    )
 
     # ── Entidades IA (NER sobre transcripciones) ───────────────────
+    q_trans = db.query(Consulta.transcription).filter(
+        Consulta.transcription.isnot(None), Consulta.transcription != ""
+    )
+    if c_consulta:
+        q_trans = q_trans.filter(*c_consulta)
     transcripciones = (
-        db.query(Consulta.transcription)
-        .filter(Consulta.transcription.isnot(None), Consulta.transcription != "")
-        .order_by(Consulta.id.desc())
-        .limit(100)
-        .all()
+        q_trans.order_by(Consulta.id.desc()).limit(100).all()
     )
     por_etiqueta: dict[str, int] = {}
     total_entidades = 0
@@ -56,42 +115,57 @@ def get_metricas(
             total_entidades += 1
 
     # ── Ediciones del medico (audit_log HU13) ──────────────────────
-    n_auditorias = db.scalar(func.count(func.distinct(AuditLog.id))) or 0
+    q_audit = db.query(AuditLog)
+    if c_audit:
+        q_audit = q_audit.filter(*c_audit)
+    n_auditorias = q_audit.count()
     # El diff es un objeto {ruta: {antes, despues}}; se suman sus hojas.
-    diffs = db.query(AuditLog.diff).all()
-    campos_editados = sum(len(d or {}) for (d,) in diffs)
+    diffs = db.query(AuditLog.diff)
+    if c_audit:
+        diffs = diffs.filter(*c_audit)
+    campos_editados = sum(len(d or {}) for (d,) in diffs.all())
     n_confirmadas = (
         db.scalar(
             select(func.count(func.distinct(Historia.id))).filter(
                 Historia.status == "confirmada"
-            )
+            ).where(*c_historia)
         )
         or 0
     )
 
     # ── Tiempos de procesamiento ───────────────────────────────────
-    avg_trans = db.scalar(
-        func.avg(Consulta.duracion_transcripcion_s)
-    )
-    avg_gen = db.scalar(func.avg(Historia.duracion_generacion_s))
-    n_trans = (
-        db.scalar(
-            select(func.count(func.distinct(Consulta.id))).filter(
-                Consulta.duracion_transcripcion_s.isnot(None)
-            )
-        )
-        or 0
-    )
-    n_gen = (
-        db.scalar(
-            select(func.count(func.distinct(Historia.id))).filter(
-                Historia.duracion_generacion_s.isnot(None)
-            )
-        )
-        or 0
-    )
+    q_avg_trans = select(func.avg(Consulta.duracion_transcripcion_s))
+    if c_consulta:
+        q_avg_trans = q_avg_trans.where(*c_consulta)
+    avg_trans = db.scalar(q_avg_trans)
 
-    n_accesos = db.scalar(func.count(func.distinct(AccessLog.id))) or 0
+    q_avg_gen = select(func.avg(Historia.duracion_generacion_s))
+    if c_historia:
+        q_avg_gen = q_avg_gen.where(*c_historia)
+    avg_gen = db.scalar(q_avg_gen)
+
+    q_n_trans = select(
+        func.count(func.distinct(Consulta.id)).filter(
+            Consulta.duracion_transcripcion_s.isnot(None)
+        )
+    )
+    if c_consulta:
+        q_n_trans = q_n_trans.where(*c_consulta)
+    n_trans = db.scalar(q_n_trans) or 0
+
+    q_n_gen = select(
+        func.count(func.distinct(Historia.id)).filter(
+            Historia.duracion_generacion_s.isnot(None)
+        )
+    )
+    if c_historia:
+        q_n_gen = q_n_gen.where(*c_historia)
+    n_gen = db.scalar(q_n_gen) or 0
+
+    q_accesos = select(func.count(func.distinct(AccessLog.id)))
+    if c_acceso:
+        q_accesos = q_accesos.where(*c_acceso)
+    n_accesos = db.scalar(q_accesos) or 0
 
     return {
         "volumen": {

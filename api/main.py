@@ -39,7 +39,7 @@ def _mantenimiento() -> None:
             horas = purge_core.leer_edad_maxima(
                 db, settings.purga_max_age_hours
             )
-            purga_core.purgar_archivos_temporales(db, horas)
+            purge_core.purgar_archivos_temporales(db, horas)
             backup_core.verificar_backup_programado(db)
         finally:
             db.close()

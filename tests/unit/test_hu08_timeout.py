@@ -194,12 +194,19 @@ def _consulta_con_transcripcion(headers: dict[str, str]) -> int:
     assert r.status_code == 201, r.text
     consulta_id = r.json()["id"]
 
-    r = client.patch(
-        f"/api/v1/consultas/{consulta_id}/transcripcion",
-        headers=headers,
-        json={"transcription": "Buenos dias doctor, tengo dolor de cabeza."},
-    )
-    assert r.status_code == 200, r.text
+    # La transcripcion la fija el pipeline de audio; el antiguo endpoint
+    # PATCH /transcripcion (codigo muerto, sin consumidores) fue eliminado.
+    from core.database import SessionLocal
+    from models.consulta import Consulta
+
+    db = SessionLocal()
+    try:
+        consulta = db.get(Consulta, consulta_id)
+        consulta.transcription = "Buenos dias doctor, tengo dolor de cabeza."
+        consulta.status = "transcrita"
+        db.commit()
+    finally:
+        db.close()
     return consulta_id
 
 

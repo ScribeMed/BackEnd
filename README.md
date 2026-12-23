@@ -1,12 +1,12 @@
 # BackEnd - ScribeMed
 
-API del asistente clínico inteligente basado en NLP (FastAPI + microservicios de IA).
+API del asistente clínico inteligente basado en NLP (FastAPI + módulos de IA).
 
 ## Requisitos
 
-- Python 3.11+
+- Python 3.11+ (probado con 3.10)
 - PostgreSQL 16 (o Docker)
-- Ollama con `qwen2.5:14b-instruct-q4_K_M` (Sprint 4)
+- Ollama con `qwen2.5:14b-instruct-q4_K_M` (para generación de historias)
 
 ## Setup rápido
 
@@ -30,32 +30,67 @@ uvicorn api.main:app --reload
 
 La API queda en `http://localhost:8000/api/v1/docs` (Swagger).
 
+## Verificación
+
+```powershell
+python -m pytest tests/unit -q     # suite unitaria (81 pruebas)
+```
+
 ## Estructura
 
 ```
 BackEnd/
-├── api/          # Endpoints (auth, pacientes, consultas, historias)
-├── ai/           # Microservicios IA (whisper, ner, llm) - Sprint 2-4
-├── models/       # SQLAlchemy (User, Patient, Consulta, Historia)
-├── core/         # config, security (JWT), database
-├── tests/        # unit/, integration/, e2e/
-├── scripts/      # Utilidades
-├── docker/       # Dockerfile + docker-compose.yml (PostgreSQL)
+├── api/
+│   ├── main.py            # App FastAPI, CORS, lifespan (LLM + mantenimiento)
+│   ├── dependencies.py    # Usuario actual y control de rol
+│   └── routers/           # auth, pacientes, consultas, historias, admin
+├── ai/                    # Modulos IA: whisper, ner, llm, rag, fhir, pdf,
+│                          # pipeline, backup
+├── models/                # SQLAlchemy: User, Patient, Consulta, Historia,
+│                          # AuditLog, AccessLog, SystemConfig, SystemLog
+├── core/                  # config, security (JWT), database,
+│                          # purge (HU25), backup (HU30)
+├── tests/unit/            # pytest (81 pruebas)
+├── scripts/               # seed_admin y utilidades
+├── docker/                # Dockerfile + docker-compose.yml (PostgreSQL)
 ├── requirements.txt
 └── .env.example
 ```
 
-## Endpoints principales (Sprint 1)
+## Endpoints principales
 
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| POST | `/api/v1/auth/register` | Registro con rol |
-| POST | `/api/v1/auth/login` | Login (JWT) |
-| POST | `/api/v1/pacientes` | Crear paciente |
-| GET | `/api/v1/pacientes` | Listar pacientes |
-| POST | `/api/v1/consultas` | Crear consulta |
-| POST | `/api/v1/historias` | Crear historia clínica |
-| GET | `/api/v1/health` | Health check |
+Método | Ruta | Descripción
+-------|------|------------
+POST | `/api/v1/auth/register` | Registro con rol (admin solo para rol admin)
+POST | `/api/v1/auth/login` | Login (JWT)
+GET | `/api/v1/auth/access-log` | Auditoría de accesos (HU24)
+POST | `/api/v1/pacientes` | Crear paciente
+GET | `/api/v1/pacientes` | Listar pacientes
+GET | `/api/v1/pacientes/{id}` | Ficha del paciente
+POST | `/api/v1/consultas` | Crear consulta (consentimiento HU17)
+POST | `/api/v1/consultas/{id}/audio` | Subir audio → Whisper + NER
+GET | `/api/v1/consultas/{id}` | Consulta con transcripción
+GET | `/api/v1/consultas/{id}/entidades` | Entidades detectadas (NER)
+POST | `/api/v1/consultas/{id}/historia` | Generar historia (RAG + Qwen2.5)
+GET | `/api/v1/consultas/{id}/historia` | Historia clínica
+GET | `/api/v1/consultas/{id}/pdf` | Exportar PDF
+POST | `/api/v1/consultas/{id}/backup` | Respaldo puntual (HU30)
+GET | `/api/v1/historias/{id}` | Historia por id
+PUT | `/api/v1/historias/{id}/contenido` | Editar campo (HU11)
+PUT | `/api/v1/historias/{id}/fhir` | Guardar recurso FHIR (HU28)
+POST | `/api/v1/historias/{id}/confirmar` | Confirmar historia (HU20/21)
+GET | `/api/v1/historias/{id}/audit` | Auditoría de ediciones (HU13)
+GET | `/api/v1/admin/metricas` | Métricas de IA (HU29, filtro `desde`/`hasta`)
+GET | `/api/v1/admin/config` | Política de purga y respaldo (HU25/HU30)
+PUT | `/api/v1/admin/config` | Guardar política (HU25/HU30)
+GET | `/api/v1/admin/usuarios` | Gestión de usuarios (HU23)
+
+## Mantenimiento automático
+
+- **HU25**: hilo daemon que purga los archivos temporales de audio que superan
+  la política configurada (`purga_max_age_hours`) y lo registra en `system_log`.
+- **HU30**: respaldo lógico de la base de datos a `./backups/` según
+  `backup_frecuencia_dias`; éxitos y fallos quedan en `system_log`.
 
 ## Estrategia Git
 

@@ -118,25 +118,6 @@ def get_consulta(
     return consulta
 
 
-@router.patch("/{consulta_id}/transcripcion", response_model=ConsultaResponse)
-def save_transcription(
-    consulta_id: int,
-    body: dict,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-) -> Consulta:
-    """Guarda la transcripcion devuelta por Whisper (Sprint 2)."""
-    consulta = db.get(Consulta, consulta_id)
-    if consulta is None:
-        raise HTTPException(status_code=404, detail="Consulta no encontrada")
-
-    consulta.transcription = body.get("transcription", "")
-    consulta.status = "transcrita"
-    db.commit()
-    db.refresh(consulta)
-    return consulta
-
-
 ALLOWED_AUDIO_TYPES = {
     "audio/webm",
     "audio/ogg",

@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 
 CLAVE_PURGA = "purga_max_age_hours"
 PREFIJO_TEMP = "consulta_"
+# HU05: marca que deja el endpoint de audio cuando no puede borrar el
+# temporal (el cron lo elimina en el siguiente tick, dentro de 1 hora).
+SUFIJO_HUERFANO = ".huerfano"
 
 
 def leer_edad_maxima(db: Session, defecto: int) -> int:
@@ -68,6 +71,41 @@ def purgar_archivos_temporales(db: Session, horas_max: int) -> int:
                 detalle=(
                     f"{eliminados} archivo(s) temporal(es) eliminado(s) "
                     f"por superar {horas_max} h"
+                ),
+                exito=True,
+            )
+        )
+        db.commit()
+    return eliminados
+
+
+def purgar_huerfanos(db: Session) -> int:
+    """HU05: elimina los archivos de audio cuyo borrado fallo.
+
+    Cuando el ``unlink`` del endpoint de audio no puede borrar el
+    temporal, el archivo queda marcado con el sufijo ``.huerfano`` y este
+    metodo (invocado por el cron de mantenimiento cada 300 s) lo borra en
+    el siguiente tick: muy por debajo de la hora que exige la tesis.
+    Devuelve el numero de archivos eliminados.
+    """
+    from models.system import SystemLog
+
+    eliminados = 0
+    directorio = Path(tempfile.gettempdir())
+    for archivo in directorio.glob(f"{PREFIJO_TEMP}*{SUFIJO_HUERFANO}"):
+        try:
+            if archivo.is_file():
+                archivo.unlink()
+                eliminados += 1
+        except OSError:
+            logger.warning("No se pudo purgar el huerfano %s", archivo)
+    if eliminados:
+        db.add(
+            SystemLog(
+                tipo="purga",
+                detalle=(
+                    f"{eliminados} archivo(s) huerfano(s) eliminado(s) "
+                    "por el cron de mantenimiento (HU05)"
                 ),
                 exito=True,
             )

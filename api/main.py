@@ -40,6 +40,9 @@ def _mantenimiento() -> None:
                 db, settings.purga_max_age_hours
             )
             purge_core.purgar_archivos_temporales(db, horas)
+            # HU05: los temporales cuyo borrado fallo (marcados como
+            # huerfanos) se eliminan en este mismo tick (cada 300 s)
+            purge_core.purgar_huerfanos(db)
             backup_core.verificar_backup_programado(db)
         finally:
             db.close()

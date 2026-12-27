@@ -18,18 +18,10 @@ PWD = "clave12345"
 
 
 def _register(role: str = "medico") -> tuple[str, dict[str, str]]:
-    username = f"t_{uuid.uuid4().hex[:10]}"
-    r = client.post(
-        "/api/v1/auth/register",
-        json={
-            "username": username,
-            "full_name": "Usuario Test",
-            "password": PWD,
-            "role": role,
-        },
-    )
-    assert r.status_code == 201, r.text
-    return username, {"Authorization": f"Bearer {r.json()['access_token']}"}
+    # HU23: el registro exige admin; el helper usa el token sembrado
+    from helpers import registrar
+
+    return registrar(role)
 
 
 def _admin_headers() -> dict[str, str]:
@@ -106,6 +98,40 @@ def test_hu24_access_log_solo_admin():
 
     r_sin = client.get("/api/v1/auth/access-log")
     assert r_sin.status_code in (401, 403)
+
+
+def test_hu24_filtro_de_fechas_en_servidor():
+    """Prioridad 6 (C1): el rango se filtra EN SERVIDOR, no en cliente.
+
+    Sin este filtro, con mas de 100 accesos un rango antiguo podia
+    responder "No se encontraron registros..." aunque existieran.
+    """
+    from datetime import date
+
+    admin = _admin_headers()
+
+    # Rango sin registros (ano 2000) -> vacio pese a existir accesos reales
+    r_vacio = client.get(
+        "/api/v1/auth/access-log",
+        headers=admin,
+        params={"desde": "2000-01-01", "hasta": "2000-01-02"},
+    )
+    assert r_vacio.status_code == 200, r_vacio.text
+    assert r_vacio.json() == []
+
+    # Rango que cubre hoy -> el login del admin de esta sesion aparece
+    hoy = date.today().isoformat()
+    r_hoy = client.get(
+        "/api/v1/auth/access-log", headers=admin, params={"desde": hoy}
+    )
+    assert r_hoy.status_code == 200, r_hoy.text
+    assert any(e["username"] == "admin" for e in r_hoy.json())
+
+    # Formato de fecha invalido -> 400
+    r_bad = client.get(
+        "/api/v1/auth/access-log", headers=admin, params={"desde": "no-fecha"}
+    )
+    assert r_bad.status_code == 400
 
 
 # ── HU29: panel de metricas de IA ──────────────────────────────────

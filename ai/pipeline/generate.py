@@ -20,6 +20,8 @@ Reglas estrictas:
 5. Preserva los valores numericos exactos (tension arterial, temperatura, dosis).
 6. Ademas, llena el campo "dudas": lista los puntos de la transcripcion que quedaron ambiguos, poco claros o incompletos (p. ej. nombres de medicamentos difusos, cifras que no se entienden, datos faltantes que afectan el diagnostico). Si todo es claro, dejalo como [].
 
+7. Filtra el ruido conversacional: saludos, despedidas, agradecimientos, temas triviales y charla social que no aporten al cuadro clinico NO se reflejan en la nota; la historia queda enfocada en motivo, sintomas, examen fisico, diagnostico y tratamiento.
+
 Formato de respuesta exacto:
 {
   "motivo_consulta": "",

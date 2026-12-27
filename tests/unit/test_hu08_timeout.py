@@ -157,18 +157,10 @@ def test_hu08_llm_timeout_es_subclase_de_llm_error():
 
 
 def _register() -> dict[str, str]:
-    username = f"t_{uuid.uuid4().hex[:10]}"
-    r = client.post(
-        "/api/v1/auth/register",
-        json={
-            "username": username,
-            "full_name": "Usuario Test",
-            "password": PWD,
-            "role": "medico",
-        },
-    )
-    assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    # HU23: el registro exige admin; el helper usa el token sembrado
+    from helpers import registrar
+
+    return registrar("medico")[1]
 
 
 def _consulta_con_transcripcion(headers: dict[str, str]) -> int:

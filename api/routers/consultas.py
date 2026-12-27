@@ -27,6 +27,33 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/consultas", tags=["consultas"])
 
 
+def _datos_paciente(paciente: Patient, consulta_id: int | None = None) -> dict:
+    """Diccionario comun del paciente (pipeline, PDF y backup).
+
+    Prioridad 6: antes se construia 3 veces con dos nombres distintos
+    (paciente_data / patient_data).
+    """
+    datos = {
+        "id": paciente.id,
+        "first_name": paciente.first_name,
+        "last_name": paciente.last_name,
+        "dni": paciente.dni,
+        "birth_date": paciente.birth_date,
+        "sex": paciente.sex,
+    }
+    if consulta_id is not None:
+        datos["consulta_id"] = consulta_id
+    return datos
+
+
+def _nombre_pdf(consulta_id: int, paciente: Patient) -> str:
+    """Nombre descargable del PDF (misma formula en PDF y backup)."""
+    return (
+        f"historia_consulta_{consulta_id}_"
+        f"{paciente.last_name}_{paciente.first_name}.pdf"
+    ).replace(" ", "_")
+
+
 class EntityResponse(BaseModel):
     text: str
     label: str
@@ -197,8 +224,33 @@ async def upload_and_transcribe(
         db.commit()
         raise HTTPException(status_code=500, detail="Error al transcribir el audio") from None
     finally:
-        # Siempre se borra el audio temporal (dato sensible)
-        tmp_path.unlink(missing_ok=True)
+        # Siempre se borra el audio temporal (dato sensible).
+        # HU05: si el borrado falla, el archivo se marca como "huerfano"
+        # y el cron de mantenimiento (tick <= 5 min) lo elimina dentro de
+        # la primera hora, como exige la tesis.
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            logger.warning(
+                "No se pudo borrar %s; se marca como huerfano", tmp_path
+            )
+            try:
+                tmp_path.rename(tmp_path.with_name(tmp_path.name + ".huerfano"))
+            except OSError:
+                logger.exception("No se pudo marcar como huerfano %s", tmp_path)
+
+    if not (text or "").strip():
+        # HU03: audio sin voz -> literal del criterio y se interrumpe el
+        # flujo (el frontend queda sin transcripcion y no puede generar).
+        consulta.status = "pendiente"
+        db.commit()
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "No se detectó voz humana en la grabación, "
+                "por favor intente nuevamente"
+            ),
+        )
 
     consulta.transcription = text
     consulta.status = "transcrita"
@@ -259,14 +311,7 @@ async def generate_historia_endpoint(
         )
 
     paciente = consulta.patient
-    paciente_data = {
-        "id": paciente.id,
-        "first_name": paciente.first_name,
-        "last_name": paciente.last_name,
-        "dni": paciente.dni,
-        "birth_date": paciente.birth_date,
-        "sex": paciente.sex,
-    }
+    paciente_data = _datos_paciente(paciente)
 
     consulta.status = "estructurando"
     db.commit()
@@ -373,15 +418,7 @@ def download_historia_pdf(
     paciente = consulta.patient
     medico = db.get(User, consulta.medico_id)
 
-    patient_data = {
-        "id": paciente.id,
-        "first_name": paciente.first_name,
-        "last_name": paciente.last_name,
-        "dni": paciente.dni,
-        "birth_date": paciente.birth_date,
-        "sex": paciente.sex,
-        "consulta_id": consulta_id,
-    }
+    patient_data = _datos_paciente(paciente, consulta_id)
 
     from ai.pdf.generator import generate_pdf
 
@@ -399,10 +436,7 @@ def download_historia_pdf(
             status_code=500, detail="Error al generar el PDF"
         ) from None
 
-    filename = (
-        f"historia_consulta_{consulta_id}_"
-        f"{paciente.last_name}_{paciente.first_name}.pdf"
-    ).replace(" ", "_")
+    filename = _nombre_pdf(consulta_id, paciente)
 
     return Response(
         content=pdf_bytes,
@@ -454,15 +488,7 @@ async def backup_to_drive(
         )
 
     paciente = consulta.patient
-    patient_data = {
-        "id": paciente.id,
-        "first_name": paciente.first_name,
-        "last_name": paciente.last_name,
-        "dni": paciente.dni,
-        "birth_date": paciente.birth_date,
-        "sex": paciente.sex,
-        "consulta_id": consulta_id,
-    }
+    patient_data = _datos_paciente(paciente, consulta_id)
 
     pdf_bytes = generate_pdf(
         contenido=historia.contenido,
@@ -471,10 +497,7 @@ async def backup_to_drive(
         fecha_consulta=consulta.created_at,
     )
 
-    filename = (
-        f"historia_consulta_{consulta_id}_"
-        f"{paciente.last_name}_{paciente.first_name}.pdf"
-    ).replace(" ", "_")
+    filename = _nombre_pdf(consulta_id, paciente)
 
     try:
         file_info = await run_in_threadpool(drive.upload_pdf, pdf_bytes, filename)

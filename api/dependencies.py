@@ -39,8 +39,8 @@ def get_current_user_optional(
 ) -> User | None:
     """Como get_current_user pero devuelve None si no hay token valido.
 
-    Usado en /register: el registro es publico, pero asignar rol admin
-    exige un admin autenticado (HU23).
+    Usado en /register: el registro es exclusivo del admin (HU23); sin
+    sesion o sin rol admin se responde 403.
     """
     if token is None:
         return None

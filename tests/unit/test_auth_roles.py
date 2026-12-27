@@ -16,19 +16,13 @@ PWD = "clave12345"
 
 
 def _register(role: str = "medico") -> dict[str, str]:
-    """Registra un usuario unico y devuelve las cabeceras Authorization."""
-    username = f"t_{uuid.uuid4().hex[:10]}"
-    r = client.post(
-        "/api/v1/auth/register",
-        json={
-            "username": username,
-            "full_name": "Usuario Test",
-            "password": PWD,
-            "role": role,
-        },
-    )
-    assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    """Registra un usuario unico y devuelve las cabeceras Authorization.
+
+    HU23/B1: el registro es exclusivo del admin; se usa el token sembrado.
+    """
+    from helpers import registrar
+
+    return registrar(role)[1]
 
 
 def _patient(headers: dict[str, str]) -> int:
@@ -132,8 +126,29 @@ def test_register_admin_con_token_admin_es_aceptado():
     assert r.json()["role"] == "admin"
 
 
-def test_registro_libre_para_medico_y_enfermeria():
-    assert _register("medico")["Authorization"].startswith("Bearer ")
+def test_registro_restringido_a_admin():
+    """HU23/B1: sin admin no se crea ningun usuario (sin registro publico)."""
+    payload = {
+        "username": f"t_{uuid.uuid4().hex[:10]}",
+        "full_name": "Usuario Test",
+        "password": PWD,
+        "role": "medico",
+    }
+    # Anonimo -> 403 con el literal de permisos
+    r_anon = client.post("/api/v1/auth/register", json=payload)
+    assert r_anon.status_code == 403
+    assert "No cuenta con permisos" in r_anon.json()["detail"]
+
+    # Un medico tampoco puede crear usuarios
+    medico = _register("medico")
+    payload["username"] = f"t_{uuid.uuid4().hex[:10]}"
+    r_medico = client.post(
+        "/api/v1/auth/register", headers=medico, json=payload
+    )
+    assert r_medico.status_code == 403
+    assert "No cuenta con permisos" in r_medico.json()["detail"]
+
+    # Solo el admin si puede (lo cubre test_registro_crea_admin_con_admin)
     assert _register("enfermeria")["Authorization"].startswith("Bearer ")
 
 

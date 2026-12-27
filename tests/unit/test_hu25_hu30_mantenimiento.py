@@ -136,6 +136,34 @@ def test_hu25_solo_toca_los_temporales_de_consultas():
         ajeno.unlink(missing_ok=True)
 
 
+def test_hu05_huerfano_se_purga_en_el_cron():
+    """HU05: si el borrado del audio falla, el cron lo elimina.
+
+    El endpoint marca el temporal con ``.huerfano`` y el tick de
+    mantenimiento (cada 300 s) lo borra muy dentro de la hora que
+    exige la tesis.
+    """
+    huerfano = Path(tempfile.gettempdir()) / (
+        f"consulta_purgtest_{uuid.uuid4().hex}.wav{purge_core.SUFIJO_HUERFANO}"
+    )
+    huerfano.write_bytes(b"h")
+    try:
+        db = SessionLocal()
+        try:
+            eliminados = purge_core.purgar_huerfanos(db)
+        finally:
+            db.close()
+
+        assert eliminados >= 1
+        assert not huerfano.exists()
+
+        registro = _logultimo("purga")
+        assert registro is not None
+        assert "huerfano" in registro["detalle"].lower()
+    finally:
+        huerfano.unlink(missing_ok=True)
+
+
 # ── HU30: copia de seguridad programada ─────────────────────────────
 
 
@@ -281,17 +309,7 @@ def test_hu23_listado_usuarios_incluye_registrados():
 
 
 def _register_headers() -> tuple[str, dict[str, str]]:
-    import uuid as _uuid
+    # HU23: el registro exige admin; el helper usa el token sembrado
+    from helpers import registrar
 
-    username = f"t_{_uuid.uuid4().hex[:10]}"
-    r = client.post(
-        "/api/v1/auth/register",
-        json={
-            "username": username,
-            "full_name": "Usuario Test",
-            "password": PWD,
-            "role": "medico",
-        },
-    )
-    assert r.status_code == 201, r.text
-    return username, {"Authorization": f"Bearer {r.json()['access_token']}"}
+    return registrar("medico")

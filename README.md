@@ -61,7 +61,7 @@ BackEnd/
 
 Método | Ruta | Descripción
 -------|------|------------
-POST | `/api/v1/auth/register` | Registro con rol (admin solo para rol admin)
+POST | `/api/v1/auth/register` | Alta de usuarios — **solo administrador** (token admin; anónimo/médico → 403 *"No cuenta con permisos para realizar esta acción"*)
 POST | `/api/v1/auth/login` | Login (JWT)
 GET | `/api/v1/auth/access-log` | Auditoría de accesos (HU24)
 POST | `/api/v1/pacientes` | Crear paciente

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date, datetime, time, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -45,8 +47,10 @@ def register(
     db: Session = Depends(get_db),
     current: User | None = Depends(get_current_user_optional),
 ) -> TokenResponse:
-    # HU23: registrar usuarios con rol admin solo esta permitido a admins.
-    if body.role is Role.admin and (current is None or current.role != Role.admin.value):
+    # HU23/B1: el registro de usuarios es EXCLUSIVO del administrador.
+    # No existe registro publico: cualquier visitante podria darse de alta
+    # como medico y eso debilitaria EP-05 (seguridad y privacidad).
+    if current is None or current.role != Role.admin.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No cuenta con permisos para realizar esta acción",
@@ -97,13 +101,39 @@ class AccessLogResponse(BaseModel):
 
 @router.get("/access-log", response_model=list[AccessLogResponse])
 def get_access_log(
+    desde: str | None = Query(None),
+    hasta: str | None = Query(None),
     db: Session = Depends(get_db),
     _: User = Depends(require_role(Role.admin)),
 ) -> list[AccessLogResponse]:
-    """HU24: auditoria de accesos (usuario/fecha/accion) — solo admin."""
-    rows = (
-        db.query(AccessLog).order_by(AccessLog.created_at.desc()).limit(100).all()
-    )
+    """HU24: auditoria de accesos (usuario/fecha/accion) — solo admin.
+
+    Prioridad 6 (C1): el rango de fechas se filtra EN SERVIDOR, con el
+    mismo patron que /admin/metricas. Antes se filtraba en cliente sobre
+    los ultimos 100 registros y podia responder "No se encontraron
+    registros de acceso para el periodo seleccionado" existiendo
+    registros antiguos (falso negativo en una funcion de auditoria).
+    """
+    try:
+        d_desde = date.fromisoformat(desde) if desde else None
+        d_hasta = date.fromisoformat(hasta) if hasta else None
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail="Formato de fecha invalido (YYYY-MM-DD)"
+        ) from None
+
+    query = db.query(AccessLog)
+    if d_desde is not None:
+        query = query.filter(
+            AccessLog.created_at
+            >= datetime.combine(d_desde, time.min, tzinfo=timezone.utc)
+        )
+    if d_hasta is not None:
+        query = query.filter(
+            AccessLog.created_at
+            < datetime.combine(d_hasta + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
+    rows = query.order_by(AccessLog.created_at.desc()).limit(100).all()
     return [
         AccessLogResponse(
             id=r.id,

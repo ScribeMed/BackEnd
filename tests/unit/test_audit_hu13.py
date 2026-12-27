@@ -42,18 +42,10 @@ BUNDLE_B = {
 
 
 def _register(role: str = "medico") -> dict[str, str]:
-    username = f"t_{uuid.uuid4().hex[:10]}"
-    r = client.post(
-        "/api/v1/auth/register",
-        json={
-            "username": username,
-            "full_name": "Usuario Test",
-            "password": PWD,
-            "role": role,
-        },
-    )
-    assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    # HU23: el registro exige admin; el helper usa el token sembrado
+    from helpers import registrar
+
+    return registrar(role)[1]
 
 
 def _historia(headers: dict[str, str]) -> int:

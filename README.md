@@ -33,7 +33,7 @@ La API queda en `http://localhost:8000/api/v1/docs` (Swagger).
 ## Verificación
 
 ```powershell
-python -m pytest tests/unit -q     # suite unitaria (81 pruebas)
+python -m pytest tests/unit -q     # suite unitaria (83 pruebas)
 ```
 
 ## Estructura
@@ -50,7 +50,7 @@ BackEnd/
 │                          # AuditLog, AccessLog, SystemConfig, SystemLog
 ├── core/                  # config, security (JWT), database,
 │                          # purge (HU25), backup (HU30)
-├── tests/unit/            # pytest (81 pruebas)
+├── tests/unit/            # pytest (83 pruebas)
 ├── scripts/               # seed_admin y utilidades
 ├── docker/                # Dockerfile + docker-compose.yml (PostgreSQL)
 ├── requirements.txt
@@ -67,7 +67,10 @@ GET | `/api/v1/auth/access-log` | Auditoría de accesos (HU24)
 POST | `/api/v1/pacientes` | Crear paciente
 GET | `/api/v1/pacientes` | Listar pacientes
 GET | `/api/v1/pacientes/{id}` | Ficha del paciente
+GET | `/api/v1/pacientes/{id}/consultas` | Consultas del paciente (HU14)
 POST | `/api/v1/consultas` | Crear consulta (consentimiento HU17)
+PATCH | `/api/v1/consultas/{id}` | Registrar consentimiento informado (HU17)
+PATCH | `/api/v1/consultas/{id}/transcripcion` | Corregir transcripción (R01)
 POST | `/api/v1/consultas/{id}/audio` | Subir audio → Whisper + NER
 GET | `/api/v1/consultas/{id}` | Consulta con transcripción
 GET | `/api/v1/consultas/{id}/entidades` | Entidades detectadas (NER)
@@ -80,7 +83,7 @@ PUT | `/api/v1/historias/{id}/contenido` | Editar campo (HU11)
 PUT | `/api/v1/historias/{id}/fhir` | Guardar recurso FHIR (HU28)
 POST | `/api/v1/historias/{id}/confirmar` | Confirmar historia (HU20/21)
 GET | `/api/v1/historias/{id}/audit` | Auditoría de ediciones (HU13)
-GET | `/api/v1/admin/metricas` | Métricas de IA (HU29, filtro `desde`/`hasta`)
+GET | `/api/v1/admin/metricas` | Métricas de IA y calidad (HU29 + Tabla 10, filtro `desde`/`hasta`)
 GET | `/api/v1/admin/config` | Política de purga y respaldo (HU25/HU30)
 PUT | `/api/v1/admin/config` | Guardar política (HU25/HU30)
 GET | `/api/v1/admin/usuarios` | Gestión de usuarios (HU23)

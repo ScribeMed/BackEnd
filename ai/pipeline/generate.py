@@ -10,11 +10,24 @@ from core.config import settings
 
 logger = logging.getLogger(__name__)
 
+
+class FormatoNoReconocido(RuntimeError):
+    """HU10 esc.2: el LLM respondio en parrafo unico, sin el JSON de secciones.
+
+    El router guarda ``texto`` como contenido (clave ``resumen``) y la vista
+    lo renderiza bajo la seccion unica "Resumen Clinico" con el aviso
+    "Formato de secciones no reconocido".
+    """
+
+    def __init__(self, texto: str):
+        super().__init__("El modelo no devolvio el formato de secciones esperado")
+        self.texto = texto
+
 SYSTEM_PROMPT = """Eres ScribeMed, un asistente clinico que redacta historias clinicas ambulatorias en espanol para medicos generales del Peru.
 
 Reglas estrictas:
-1. Usa SOLO la informacion de la transcripcion. NO inventes datos, cifras, examenes ni antecedentes que no esten mencionados.
-2. Si un campo no esta mencionado, dejalo vacio ("") o como lista vacia []. EXCEPCION (HU20): motivo_consulta, diagnostico y tratamiento NUNCA deben quedar vacios: motivo_consulta resume lo que motiva la consulta a partir de lo transrito; diagnostico formula la impresion diagnostica a partir de los sintomas descritos; tratamiento propone el plan terapeutico coherente con ese diagnostico (si no hay datos suficientes, escribe "Plan sintomatico a evaluar por el medico").
+1. Usa SOLO la informacion de la transcripcion. NO inventes datos, cifras, examenes ni antecedentes que no esten mencionados. ScribeMed es una herramienta de documentacion clinica: NO emitas diagnosticos automaticos ni sugieras tratamientos; redacta unicamente lo que el medico dice o lo que se deriva directamente de lo transcrito.
+2. Si un campo no esta mencionado, dejalo vacio ("") o como lista vacia []. EXCEPCION (HU20): motivo_consulta, diagnostico y tratamiento NUNCA deben quedar vacios: motivo_consulta resume lo que motiva la consulta a partir de lo transrito; diagnostico documenta la impresion diagnostica expresada por el medico o descrita en la transcripcion (si el medico no la formula, escribe "Impresion diagnostica a evaluar por el medico"); tratamiento documenta el plan terapeutico indicado por el medico (si el medico no indico tratamiento, escribe "Plan sintomatico a evaluar por el medico").
 3. Responde EXCLUSIVAMENTE con un objeto JSON valido, sin markdown, sin comentarios ni texto adicional.
 4. Escribe en espanol natural, con terminologia medica apropiada.
 5. Preserva los valores numericos exactos (tension arterial, temperatura, dosis).
@@ -119,7 +132,9 @@ def generate_historia(
         (HistoriaClinica, fragmentos RAG usados)
 
     Raises:
-        LLMError: si Ollama falla o la respuesta no es JSON valido.
+        LLMError: si Ollama falla o la respuesta es vacia.
+        FormatoNoReconocido: si el modelo respondio pero sin el JSON de
+            secciones esperado (HU10 esc.2).
     """
     query = _build_query(transcripcion, entities)
     try:
@@ -131,8 +146,13 @@ def generate_historia(
     prompt = _build_prompt(transcripcion, entities, paciente, fragmentos)
     raw = generate(prompt=prompt, system=SYSTEM_PROMPT)
 
-    data = extract_json(raw)
-    historia = HistoriaClinica.model_validate(data)
+    try:
+        data = extract_json(raw)
+        historia = HistoriaClinica.model_validate(data)
+    except Exception as exc:
+        # HU10 esc.2: parrafo unico en vez de variables JSON esperadas ->
+        # el router persiste el texto crudo y la vista avisa al medico.
+        raise FormatoNoReconocido(raw) from exc
 
     # Fallback: si no detecto alergias, usa las entidades del NER
     if not historia.alergias and entities:
@@ -172,6 +192,7 @@ def generate_fhir_bundle(
 __all__ = [
     "HistoriaClinica",
     "LLMError",
+    "FormatoNoReconocido",
     "generate_historia",
     "generate_fhir_bundle",
 ]

@@ -186,8 +186,8 @@ def _consulta_con_transcripcion(headers: dict[str, str]) -> int:
     assert r.status_code == 201, r.text
     consulta_id = r.json()["id"]
 
-    # La transcripcion la fija el pipeline de audio; el antiguo endpoint
-    # PATCH /transcripcion (codigo muerto, sin consumidores) fue eliminado.
+    # La transcripcion la fija el pipeline de audio; el medico tambien
+    # puede corregirla a mano (R01, Prioridad 7) via PATCH /transcripcion.
     from core.database import SessionLocal
     from models.consulta import Consulta
 

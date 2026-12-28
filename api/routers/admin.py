@@ -27,6 +27,25 @@ from models.user import User
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
+# Campos clinicos que la IA rellena en la historia (Tabla 10: M1/M2).
+CAMPOS_CLINICOS = (
+    "motivo_consulta",
+    "sintomas",
+    "antecedentes",
+    "examen_fisico",
+    "diagnostico",
+    "tratamiento",
+    "seguimiento",
+    "alergias",
+)
+
+
+def _con_valor(valor) -> bool:
+    """True si el campo tiene contenido (texto no vacio o lista con items)."""
+    if isinstance(valor, list):
+        return len(valor) > 0
+    return bool(str(valor or "").strip())
+
 
 class ConfigUpdate(BaseModel):
     """HU25/HU30: politica de purga y frecuencia de respaldo."""
@@ -153,6 +172,8 @@ def get_metricas(
     - Entidades: ejecuta el NER sobre las transcripciones existentes
       (misma funcion productiva que usa el pipeline).
     - Ediciones: derivadas del audit_log (HU13) e historias confirmadas.
+    - Calidad (Tabla 10): completitud del registro clinico (M1) y tasa
+      de correccion medica (M2) sobre las historias del periodo.
     - Tiempos: promedios de transcripcion y de generacion de historia.
     - Periodo opcional (desde/hasta, YYYY-MM-DD): filtra todas las
       agregaciones; sin historias/consultas en el periodo el frontend
@@ -251,6 +272,37 @@ def get_metricas(
         or 0
     )
 
+    # ── Calidad del registro (Tabla 10 de la tesis) ────────────────
+    # M1: completitud del registro clinico =
+    #     (campos obligatorios completos / total de campos obligatorios)
+    #     x 100, sobre las historias del periodo (HU20).
+    # M2: tasa de correccion medica =
+    #     (campos editados por el medico / campos generados por IA)
+    #     x 100; el numerador son las hojas del diff de auditoria (HU13)
+    #     y el denominador los campos clinicos con valor de las historias.
+    q_contenidos = db.query(Historia.contenido)
+    if c_historia:
+        q_contenidos = q_contenidos.filter(*c_historia)
+    contenidos = [c for (c,) in q_contenidos.all() if isinstance(c, dict)]
+
+    obligatorios = ("motivo_consulta", "diagnostico", "tratamiento")
+    campos_ia = sum(
+        1 for c in contenidos for k in CAMPOS_CLINICOS if _con_valor(c.get(k))
+    )
+    oblig_completos = sum(
+        1
+        for c in contenidos
+        for k in obligatorios
+        if _con_valor(c.get(k))
+    )
+    total_oblig = len(obligatorios) * len(contenidos)
+    completitud = (
+        round(100.0 * oblig_completos / total_oblig, 1) if total_oblig else None
+    )
+    tasa_correccion = (
+        round(100.0 * campos_editados / campos_ia, 1) if campos_ia else None
+    )
+
     # ── Tiempos de procesamiento ───────────────────────────────────
     q_avg_trans = select(func.avg(Consulta.duracion_transcripcion_s))
     if c_consulta:
@@ -302,6 +354,14 @@ def get_metricas(
             "auditorias": n_auditorias,
             "campos_editados": int(campos_editados),
             "historias_confirmadas": n_confirmadas,
+        },
+        "calidad": {
+            # Tabla 10: completitud del registro clinico (M1)
+            "completitud_registro_pct": completitud,
+            "campos_obligatorios_evaluados": total_oblig,
+            # Tabla 10: tasa de correccion medica (M2)
+            "tasa_correccion_pct": tasa_correccion,
+            "campos_generados_ia": campos_ia,
         },
         "tiempos": {
             "transcripcion_promedio_s": round(float(avg_trans), 2) if avg_trans else None,

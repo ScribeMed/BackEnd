@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ai.ner.extractor import extract_entities
 from ai.fhir.mapper import summarize
+from ai.pipeline.generate import FormatoNoReconocido
 from ai.whisper.transcriber import transcribe
 from api.dependencies import get_current_user, require_role
 from core.database import get_db
@@ -142,6 +143,68 @@ def get_consulta(
     consulta = db.get(Consulta, consulta_id)
     if consulta is None:
         raise HTTPException(status_code=404, detail="Consulta no encontrada")
+    return consulta
+
+
+class ConsentimientoUpdate(BaseModel):
+    """HU17: el medico da fe de la aceptacion del paciente."""
+
+    consentimiento: bool
+
+
+@router.patch("/{consulta_id}", response_model=ConsultaResponse)
+def update_consentimiento(
+    consulta_id: int,
+    body: ConsentimientoUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(Role.medico, Role.admin)),
+) -> Consulta:
+    """HU17 esc.1: registra la aceptacion del consentimiento informado.
+
+    El frontend lo envia al pulsar "Iniciar grabacion" (paso 2); el 409 del
+    endpoint de audio sigue exigiendo que este marcado.
+    """
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+    consulta.consentimiento = body.consentimiento
+    db.commit()
+    db.refresh(consulta)
+    return consulta
+
+
+class TranscripcionUpdate(BaseModel):
+    """R01 (tesis): correccion manual de la transcripcion por el medico."""
+
+    transcription: str
+
+
+@router.patch("/{consulta_id}/transcripcion", response_model=ConsultaResponse)
+def corregir_transcripcion(
+    consulta_id: int,
+    body: TranscripcionUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(Role.medico, Role.admin)),
+) -> Consulta:
+    """Mitigacion R01: el medico revisa y corrige la transcripcion.
+
+    Se habilita desde la pestana Transcripcion del detalle. Si la consulta
+    quedo "pendiente" (HU03: sin voz humana), la correccion manual la
+    habilita para generar la historia.
+    """
+    consulta = db.get(Consulta, consulta_id)
+    if consulta is None:
+        raise HTTPException(status_code=404, detail="Consulta no encontrada")
+    texto = body.transcription.strip()
+    if not texto:
+        raise HTTPException(
+            status_code=400, detail="La transcripción no puede quedar vacía"
+        )
+    consulta.transcription = texto
+    if consulta.status == "pendiente":
+        consulta.status = "transcrita"
+    db.commit()
+    db.refresh(consulta)
     return consulta
 
 
@@ -340,6 +403,39 @@ async def generate_historia_endpoint(
             return historia, fragmentos, bundle, summary
 
         historia, fragmentos, bundle, summary = await run_in_threadpool(_run)
+    except FormatoNoReconocido as exc:
+        # HU10 esc.2: el LLM respondio en parrafo unico en vez del JSON de
+        # secciones -> se persiste el texto crudo y la vista lo muestra bajo
+        # "Resumen Clinico" con el aviso "Formato de secciones no reconocido".
+        logger.warning(
+            "Formato de secciones no reconocido en la consulta %s", consulta_id
+        )
+        consulta.status = "transcrita"
+        historia_row = (
+            db.query(Historia).filter(Historia.consulta_id == consulta.id).first()
+        )
+        if historia_row is None:
+            historia_row = Historia(consulta_id=consulta.id)
+            db.add(historia_row)
+        contenido = {"resumen": exc.texto}
+        historia_row.contenido = contenido
+        historia_row.fhir_json = {}
+        historia_row.status = "borrador"
+        # HU21: sin secciones estructuradas no hay nada revisado
+        historia_row.secciones_revisadas = {}
+        historia_row.duracion_generacion_s = round(time.perf_counter() - t0, 3)
+        db.commit()
+        db.refresh(historia_row)
+        return HistoriaGeneradaResponse(
+            historia_id=historia_row.id,
+            consulta_id=consulta.id,
+            status=historia_row.status,
+            contenido=contenido,
+            fhir={},
+            fhir_summary={},
+            secciones_revisadas={},
+            rag_context=[],
+        )
     except Exception as exc:
         logger.exception("Fallo la generacion de historia de la consulta %s", consulta_id)
         consulta.status = "transcrita"

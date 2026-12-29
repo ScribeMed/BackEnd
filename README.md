@@ -4,7 +4,7 @@ API del asistente clínico inteligente basado en NLP (FastAPI + módulos de IA).
 
 ## Requisitos
 
-- Python 3.11+ (probado con 3.10)
+- Python 3.10 (según ADR-0006 D3)
 - PostgreSQL 16 (o Docker)
 - Ollama con `qwen2.5:14b-instruct-q4_K_M` (para generación de historias)
 
@@ -33,7 +33,7 @@ La API queda en `http://localhost:8000/api/v1/docs` (Swagger).
 ## Verificación
 
 ```powershell
-python -m pytest tests/unit -q     # suite unitaria (83 pruebas)
+python -m pytest tests/unit -q     # suite unitaria (91 pruebas)
 ```
 
 ## Estructura
@@ -50,7 +50,7 @@ BackEnd/
 │                          # AuditLog, AccessLog, SystemConfig, SystemLog
 ├── core/                  # config, security (JWT), database,
 │                          # purge (HU25), backup (HU30)
-├── tests/unit/            # pytest (83 pruebas)
+├── tests/unit/            # pytest (91 pruebas)
 ├── scripts/               # seed_admin y utilidades
 ├── docker/                # Dockerfile + docker-compose.yml (PostgreSQL)
 ├── requirements.txt
@@ -68,6 +68,7 @@ POST | `/api/v1/pacientes` | Crear paciente
 GET | `/api/v1/pacientes` | Listar pacientes
 GET | `/api/v1/pacientes/{id}` | Ficha del paciente
 GET | `/api/v1/pacientes/{id}/consultas` | Consultas del paciente (HU14)
+GET | `/api/v1/consultas` | Listar consultas del médico actual
 POST | `/api/v1/consultas` | Crear consulta (consentimiento HU17)
 PATCH | `/api/v1/consultas/{id}` | Registrar consentimiento informado (HU17)
 PATCH | `/api/v1/consultas/{id}/transcripcion` | Corregir transcripción (R01)
@@ -78,6 +79,7 @@ POST | `/api/v1/consultas/{id}/historia` | Generar historia (RAG + Qwen2.5)
 GET | `/api/v1/consultas/{id}/historia` | Historia clínica
 GET | `/api/v1/consultas/{id}/pdf` | Exportar PDF
 POST | `/api/v1/consultas/{id}/backup` | Respaldo puntual (HU30)
+POST | `/api/v1/historias` | Alta de historia en borrador (seed de la suite)
 GET | `/api/v1/historias/{id}` | Historia por id
 PUT | `/api/v1/historias/{id}/contenido` | Editar campo (HU11)
 PUT | `/api/v1/historias/{id}/fhir` | Guardar recurso FHIR (HU28)
@@ -87,6 +89,7 @@ GET | `/api/v1/admin/metricas` | Métricas de IA y calidad (HU29 + Tabla 10, fil
 GET | `/api/v1/admin/config` | Política de purga y respaldo (HU25/HU30)
 PUT | `/api/v1/admin/config` | Guardar política (HU25/HU30)
 GET | `/api/v1/admin/usuarios` | Gestión de usuarios (HU23)
+GET | `/api/v1/health` | Health check del servicio
 
 ## Mantenimiento automático
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from api.dependencies import get_current_user_optional, require_role
 from core.database import get_db
+from core.errores import MSG_SIN_PERMISOS
 from core.security import Role, create_access_token, hash_password, verify_password
 from models.access import AccessLog
 from models.user import User
@@ -53,7 +54,7 @@ def register(
     if current is None or current.role != Role.admin.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No cuenta con permisos para realizar esta acción",
+            detail=MSG_SIN_PERMISOS,
         )
 
     if db.query(User).filter(User.username == body.username).first():

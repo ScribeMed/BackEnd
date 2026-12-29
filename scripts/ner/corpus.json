@@ -16,7 +16,7 @@
   },
   {
     "id": "pipeline-hta",
-    "fuente": "scripts/test_pipeline.py",
+    "fuente": "scripts/demo_pipeline.py",
     "text": "Buenos dias doctor, vengo porque hace una semana me mide la presion alta, me salio 160 sobre 100. Me duele un poco la cabeza por las mananas y tengo mareos. Tomo losartan de 50 mg pero a veces se me olvida. Mi padre era hipertenso. Ademas soy alergico a la penicilina, me salen ronchas. No tomo alcohol ni fumo. Esta semana he dormido mal."
   },
   {

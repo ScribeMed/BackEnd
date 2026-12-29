@@ -140,6 +140,11 @@ def create_historia(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ) -> Historia:
+    """Alta de historia en borrador.
+
+    La usa la suite de pruebas para seed (20 tests); el frontend genera las
+    historias via POST /consultas/{id}/historia.
+    """
     if db.get(Consulta, body.consulta_id) is None:
         raise HTTPException(status_code=404, detail="Consulta no encontrada")
 

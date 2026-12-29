@@ -4,6 +4,7 @@ from jose import JWTError
 from sqlalchemy.orm import Session
 
 from core.database import get_db
+from core.errores import MSG_SIN_PERMISOS
 from core.security import Role, TokenPayload, decode_access_token
 from models.user import User
 
@@ -58,7 +59,7 @@ def require_role(*roles: Role):
         if current_user.role not in {r.value for r in roles}:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="No cuenta con permisos para realizar esta acción",
+                detail=MSG_SIN_PERMISOS,
             )
         return current_user
 

@@ -144,6 +144,10 @@ def generate(
     return content_text
 
 
+# B9: limite explicito de la precarga del modelo (no es una consulta real)
+TIMEOUT_PRECARGA_S = 900
+
+
 def warmup() -> None:
     """Precarga el modelo en background para que la primera consulta no tarde.
 
@@ -158,8 +162,8 @@ def warmup() -> None:
         # relajan los dos limites de la HU08 (no es una consulta real).
         generate(
             prompt='Responde exactamente: "listo"',
-            timeout=900,
-            first_token_timeout=900,
+            timeout=TIMEOUT_PRECARGA_S,
+            first_token_timeout=TIMEOUT_PRECARGA_S,
         )
         logger.info("Modelo LLM precargado y listo")
     except LLMError as exc:

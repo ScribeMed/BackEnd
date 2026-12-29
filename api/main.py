@@ -96,3 +96,11 @@ app.include_router(admin.router, prefix=settings.api_prefix)
 @app.get(f"{settings.api_prefix}/health", tags=["health"])
 def health_check() -> dict:
     return {"status": "ok", "environment": settings.environment}
+
+
+@app.get("/health", tags=["health"], include_in_schema=False)
+def health_check_raiz() -> dict:
+    """Alias en la raiz (B3): los healthchecks externos golpean /health
+    sin el prefijo /api/v1 y ensuciaban los logs con 404.
+    """
+    return health_check()

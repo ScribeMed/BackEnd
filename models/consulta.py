@@ -33,4 +33,11 @@ class Consulta(Base):
     )
 
     patient = relationship("Patient", back_populates="consultas")
+    medico = relationship("User", foreign_keys=[medico_id])
     historias = relationship("Historia", back_populates="consulta", cascade="all, delete-orphan")
+
+    @property
+    def medico_nombre(self) -> str:
+        """Nombre visible del medico (B2): la UI no debe mostrar el ID crudo."""
+        m = self.medico
+        return (m.full_name or m.username) if m else ""

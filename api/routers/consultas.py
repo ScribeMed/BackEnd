@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ai.ner.extractor import extract_entities
 from ai.fhir.mapper import summarize
@@ -94,6 +94,8 @@ class ConsultaResponse(BaseModel):
     id: int
     patient_id: int
     medico_id: int
+    # B2: nombre del medico para la cabecera de la consulta (sin ID crudo)
+    medico_nombre: str = ""
     status: str
     transcription: str | None
     consentimiento: bool
@@ -131,7 +133,14 @@ def list_consultas(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ) -> list[Consulta]:
-    return db.query(Consulta).order_by(Consulta.id.desc()).limit(100).all()
+    # joinedload: evita N+1 al resolver medico_nombre en las 100 filas
+    return (
+        db.query(Consulta)
+        .options(joinedload(Consulta.medico))
+        .order_by(Consulta.id.desc())
+        .limit(100)
+        .all()
+    )
 
 
 @router.get("/{consulta_id}", response_model=ConsultaResponse)

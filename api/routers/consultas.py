@@ -293,6 +293,9 @@ async def upload_and_transcribe(
         # la primera hora, como exige la tesis.
         try:
             tmp_path.unlink(missing_ok=True)
+            # HU05 esc.1: verificacion interna de que el archivo ya no existe
+            if tmp_path.exists():
+                raise OSError("el archivo persiste tras unlink")
         except OSError:
             logger.warning(
                 "No se pudo borrar %s; se marca como huerfano", tmp_path
@@ -301,6 +304,11 @@ async def upload_and_transcribe(
                 tmp_path.rename(tmp_path.with_name(tmp_path.name + ".huerfano"))
             except OSError:
                 logger.exception("No se pudo marcar como huerfano %s", tmp_path)
+        else:
+            logger.info(
+                "HU05: archivo temporal %s borrado y verificado (ya no existe)",
+                tmp_path,
+            )
 
     if not (text or "").strip():
         # HU03: audio sin voz -> literal del criterio y se interrumpe el
@@ -438,7 +446,9 @@ async def generate_historia_endpoint(
         )
     except Exception as exc:
         logger.exception("Fallo la generacion de historia de la consulta %s", consulta_id)
-        consulta.status = "transcrita"
+        # HU18 esc.2: el estado pasa a "Error en el procesamiento" y la vista
+        # habilita el reintento (mismo requisito que /grabacion).
+        consulta.status = "error_procesamiento"
         db.commit()
         from ai.llm.client import LLMError, LLMTimeoutError
 

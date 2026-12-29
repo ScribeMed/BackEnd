@@ -218,7 +218,7 @@ def test_hu08_router_responde_504_con_literal(monkeypatch):
 
 
 def test_hu08_tras_timeout_la_consulta_no_queda_estancada(monkeypatch):
-    """Tras el timeout la consulta vuelve a 'transcrita' para poder reintentar."""
+    """Tras el timeout la consulta queda en 'error_procesamiento' y permite reintentar."""
     headers = _register()
     consulta_id = _consulta_con_transcripcion(headers)
 
@@ -231,4 +231,5 @@ def test_hu08_tras_timeout_la_consulta_no_queda_estancada(monkeypatch):
 
     r = client.get(f"/api/v1/consultas/{consulta_id}", headers=headers)
     assert r.status_code == 200
-    assert r.json()["status"] == "transcrita"
+    # HU18 esc.2: estado "Error en el procesamiento" (reintento habilitado)
+    assert r.json()["status"] == "error_procesamiento"

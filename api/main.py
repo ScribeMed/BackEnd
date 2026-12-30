@@ -104,3 +104,12 @@ def health_check_raiz() -> dict:
     sin el prefijo /api/v1 y ensuciaban los logs con 404.
     """
     return health_check()
+
+
+@app.get("/v1/models", include_in_schema=False)
+def models_raiz() -> dict:
+    """Lista vacia en el estilo OpenAI (B3): el mismo probe externo que
+    verifica /health despues consulta /v1/models; ScribeMed no sirve
+    modelos, pero responder 200 vacio evita el ruido 404 en los logs.
+    """
+    return {"object": "list", "data": []}

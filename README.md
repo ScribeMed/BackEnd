@@ -33,7 +33,7 @@ La API queda en `http://localhost:8000/api/v1/docs` (Swagger).
 ## Verificación
 
 ```powershell
-python -m pytest tests/unit -q     # suite unitaria (91 pruebas)
+python -m pytest tests/unit -q     # suite unitaria (94 pruebas)
 ```
 
 ## Estructura
@@ -50,7 +50,7 @@ BackEnd/
 │                          # AuditLog, AccessLog, SystemConfig, SystemLog
 ├── core/                  # config, security (JWT), database,
 │                          # purge (HU25), backup (HU30)
-├── tests/unit/            # pytest (91 pruebas)
+├── tests/unit/            # pytest (94 pruebas)
 ├── scripts/               # seed_admin y utilidades
 ├── docker/                # Dockerfile + docker-compose.yml (PostgreSQL)
 ├── requirements.txt

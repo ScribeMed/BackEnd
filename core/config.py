@@ -1,7 +1,17 @@
 from functools import lru_cache
+import logging
+import secrets
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+# Valores por defecto/documentados que no deben usarse como secreto real:
+# cualquiera que conozca el repositorio puede firmar tokens con ellos.
+_WEAK_JWT_SECRETS = frozenset(
+    {"", "cambiate-en-produccion", "tu-secreto-super-seguro-aqui"}
+)
 
 
 class Settings(BaseSettings):
@@ -13,7 +23,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://postgres:postgres@localhost:5432/scribemed"
 
     # === Autenticacion ===
-    jwt_secret: str = "cambiate-en-produccion"
+    # Si queda vacio o con uno de los valores de ejemplo (.env.example), se
+    # genera un secreto aleatorio por proceso: nunca se firma con un valor
+    # conocido. Definir JWT_SECRET en .env para mantener las sesiones entre
+    # reinicios (con el aleatorio, reiniciar el backend invalida los tokens).
+    jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     jwt_expiration_minutes: int = 480
 
@@ -64,6 +78,20 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @field_validator("jwt_secret", mode="after")
+    @classmethod
+    def _ensure_strong_jwt_secret(cls, value: str) -> str:
+        """Nunca firma JWT con un secreto por defecto/de ejemplo."""
+        if value.strip() in _WEAK_JWT_SECRETS:
+            generated = secrets.token_urlsafe(32)
+            logger.warning(
+                "JWT_SECRET no definido o con valor de ejemplo: se genera un "
+                "secreto aleatorio para esta sesion. Define JWT_SECRET en .env "
+                "para mantener las sesiones activas entre reinicios."
+            )
+            return generated
+        return value
 
     @field_validator("ollama_host", mode="after")
     @classmethod

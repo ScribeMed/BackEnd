@@ -30,11 +30,14 @@ BORDER = colors.HexColor("#ccd")
 DANGER = colors.HexColor("#b71c1c")
 
 SECTIONS = [
+    # HU10 esc.2: si el LLM responde en parrafo, el contenido queda como
+    # {"resumen": texto}; sin esta entrada el PDF salia sin contenido clinico.
+    ("resumen", "Resumen Clínico"),
     ("motivo_consulta", "Motivo de consulta"),
-    ("sintomas", "Sintomas"),
+    ("sintomas", "Síntomas"),
     ("antecedentes", "Antecedentes"),
-    ("examen_fisico", "Examen fisico"),
-    ("diagnostico", "Diagnostico"),
+    ("examen_fisico", "Examen físico"),
+    ("diagnostico", "Diagnóstico"),
     ("tratamiento", "Tratamiento"),
     ("seguimiento", "Seguimiento"),
     ("alergias", "Alergias"),
@@ -124,7 +127,7 @@ def _edad(birth_date: date) -> str:
     anios = hoy.year - birth_date.year - (
         (hoy.month, hoy.day) < (birth_date.month, birth_date.day)
     )
-    return f"{anios} anios"
+    return f"{anios} años"
 
 
 def _tabla_paciente(patient: dict, styles: dict) -> Table:
@@ -178,9 +181,9 @@ def _tabla_paciente(patient: dict, styles: dict) -> Table:
 def _tabla_fhir(bundle: dict, styles: dict) -> Table:
     labels = {
         "Patient": "Paciente",
-        "Condition": "Diagnostico(s)",
+        "Condition": "Diagnóstico(s)",
         "MedicationRequest": "Medicamento(s)",
-        "Observation": "Observacion(es)",
+        "Observation": "Observación(es)",
         "AllergyIntolerance": "Alergia(s)",
     }
     conteos: dict[str, int] = {}
@@ -258,17 +261,17 @@ def generate_pdf(
         rightMargin=18 * mm,
         topMargin=16 * mm,
         bottomMargin=18 * mm,
-        title="Historia Clinica - ScribeMed",
+        title="Historia Clínica - ScribeMed",
         author="ScribeMed",
     )
 
     story: list = []
 
     # --- Encabezado ---
-    story.append(Paragraph("Historia Clinica Ambulatoria", styles["title"]))
+    story.append(Paragraph("Historia Clínica Ambulatoria", styles["title"]))
     story.append(
         Paragraph(
-            "Generado por ScribeMed &mdash; Asistente clinico inteligente basado en NLP",
+            "Generado por ScribeMed &mdash; Asistente clínico inteligente basado en NLP",
             styles["subtitle"],
         )
     )
@@ -306,16 +309,16 @@ def generate_pdf(
     story.append(Spacer(1, 8 * mm))
     story.append(
         Paragraph(
-            f"Fecha de emision: {datetime.now().strftime('%d/%m/%Y %H:%M')} &nbsp;|&nbsp; "
+            f"Fecha de emisión: {datetime.now().strftime('%d/%m/%Y %H:%M')} &nbsp;|&nbsp; "
             f"Consulta N. {patient.get('consulta_id', '—')} &nbsp;|&nbsp; "
-            f"Medico: {_escapar(medico_nombre) or '—'}",
+            f"Médico: {_escapar(medico_nombre) or '—'}",
             styles["footer"],
         )
     )
     story.append(
         Paragraph(
-            "Documento generado automaticamente. Requiere validacion del profesional "
-            "de salud antes de su uso clinico.",
+            "Documento generado automáticamente. Requiere validación del profesional "
+            "de salud antes de su uso clínico.",
             styles["footer"],
         )
     )

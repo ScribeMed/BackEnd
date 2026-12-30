@@ -102,8 +102,11 @@ def test_hu21_bloquea_sin_secciones_revisadas():
 
 
 def test_hu21_enfermeria_no_puede_confirmar():
+    # HU23: el alta de historia es de medico/admin; enfermeria solo actua
+    # sobre una historia ya creada por un medico.
+    medico = _register()
     headers = _register("enfermeria")
-    historia_id = _historia(headers, CONTENIDO_OK)
+    historia_id = _historia(medico, CONTENIDO_OK)
 
     r = _confirmar(historia_id, headers, SECCIONES_OK)
     assert r.status_code == 403

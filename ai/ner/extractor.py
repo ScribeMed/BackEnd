@@ -111,18 +111,24 @@ SECTION_RULES = [
     SectionRule(literal="anamnesis", category="ANAMNESIS"),
     SectionRule(literal="historia de la enfermedad actual", category="ANAMNESIS"),
     SectionRule(literal="motivo de consulta", category="ANAMNESIS"),
-    SectionRule(literal="antecedentes", category="ANTENCEDENTES"),
-    SectionRule(literal="antecedentes personales", category="ANTENCEDENTES"),
-    SectionRule(literal="antecedentes familiares", category="ANTENCEDENTES"),
+    SectionRule(literal="antecedentes", category="ANTECEDENTES"),
+    SectionRule(literal="antecedentes personales", category="ANTECEDENTES"),
+    SectionRule(literal="antecedentes familiares", category="ANTECEDENTES"),
     SectionRule(literal="examen fisico", category="EXAMEN_FISICO"),
+    SectionRule(literal="examen físico", category="EXAMEN_FISICO"),
     SectionRule(literal="exploracion fisica", category="EXAMEN_FISICO"),
+    SectionRule(literal="exploración física", category="EXAMEN_FISICO"),
     SectionRule(literal="signos vitales", category="EXAMEN_FISICO"),
     SectionRule(literal="diagnostico", category="DIAGNOSTICO"),
+    SectionRule(literal="diagnóstico", category="DIAGNOSTICO"),
     SectionRule(literal="impresion diagnostica", category="DIAGNOSTICO"),
+    SectionRule(literal="impresión diagnóstica", category="DIAGNOSTICO"),
     SectionRule(literal="diagnostico presuntivo", category="DIAGNOSTICO"),
+    SectionRule(literal="diagnóstico presuntivo", category="DIAGNOSTICO"),
     SectionRule(literal="tratamiento", category="TRATAMIENTO"),
     SectionRule(literal="plan de tratamiento", category="TRATAMIENTO"),
     SectionRule(literal="prescripcion", category="TRATAMIENTO"),
+    SectionRule(literal="prescripción", category="TRATAMIENTO"),
 ]
 
 
@@ -194,6 +200,34 @@ def extract_entities(text: str) -> list[dict[str, Any]]:
     def _has_letter(value: str) -> bool:
         return any(ch.isalpha() for ch in value)
 
+    # Secciones del Sectionizer: medspacy las registra en doc._.sections
+    # (doc._sections NO existe; el antiguo bucle nunca se ejecutaba).
+    # title_start/title_end son indices de TOKEN: se convierten a caracteres.
+    # Mapa span titulo -> (categoria, texto) para enriquecer y anadir.
+    secciones: dict[tuple[int, int], tuple[str, str]] = {}
+    for section in getattr(doc._, "sections", []) or []:
+        ts = getattr(section, "title_start", -1)
+        te = getattr(section, "title_end", -1)
+        if ts < 0 or te <= ts:
+            continue
+        categoria = (
+            getattr(section, "label", None)
+            or getattr(section, "category", None)
+            or "SECTION"
+        )
+        start = doc[ts].idx
+        end = doc[te - 1].idx + len(doc[te - 1].text)
+        secciones[(start, end)] = (categoria, doc[ts:te].text)
+
+    def _categoria_de_span(start: int, end: int) -> str | None:
+        """Categoria de la seccion cuyo titulo coincida (o este contenido en) el span."""
+        if (start, end) in secciones:
+            return secciones[(start, end)][0]
+        for (s, e), (cat, _texto) in secciones.items():
+            if start <= s and e <= end:
+                return cat
+        return None
+
     # Entidades de reglas (medspacy) + NER estadistico de spaCy
     for ent in doc.ents:
         key = (ent.start_char, ent.end_char)
@@ -224,26 +258,29 @@ def extract_entities(text: str) -> list[dict[str, Any]]:
             }
         )
 
-    # Secciones detectadas (medspacy Sectionizer), sin duplicados
-    for section in getattr(doc, "_sections", []):
-        title = getattr(section, "title", None)
-        if title is None:
+    # Enriquece los encabezados detectados por el vocabulario (TargetMatcher)
+    # con la categoria que les asigno el Sectionizer.
+    for ent in entities:
+        if ent["label"] == "SECTION" and "section" not in ent:
+            categoria = _categoria_de_span(ent["start"], ent["end"])
+            if categoria:
+                ent["section"] = categoria
+
+    # Secciones detectadas por el Sectionizer, sin duplicados ni solapes con
+    # entidades ya registradas (p. ej. "antecedentes personales" cubre al
+    # titulo corto "antecedentes").
+    for (start, end), (categoria, texto_titulo) in secciones.items():
+        if any(s <= start and end <= e for (s, e) in seen):
             continue
-        key = (title.start_char, title.end_char)
-        if key in seen:
-            continue
-        seen.add(key)
-        section_label = getattr(section, "label", None) or getattr(
-            section, "category", None, "SECTION"
-        )
+        seen.add((start, end))
         entities.append(
             {
-                "text": title.text,
+                "text": texto_titulo,
                 "label": "SECTION",
                 "label_name": LABELS["SECTION"],
-                "section": section_label,
-                "start": title.start_char,
-                "end": title.end_char,
+                "section": categoria,
+                "start": start,
+                "end": end,
                 # HU22: los encabezados de seccion son deterministicos
                 "confianza": "alta",
             }

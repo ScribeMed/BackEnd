@@ -138,7 +138,8 @@ def _diff_bundle(antes: dict, despues: dict) -> dict:
 def create_historia(
     body: HistoriaCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    # HU23: alta solo de medico/admin; enfermeria es solo lectura.
+    _: User = Depends(require_role(Role.medico, Role.admin)),
 ) -> Historia:
     """Alta de historia en borrador.
 

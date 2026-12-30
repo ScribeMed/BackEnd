@@ -178,8 +178,10 @@ def test_hu11_desmarca_seccion_editada():
 
 
 def test_hu11_enfermeria_no_puede_editar():
+    # HU23: el alta de historia es de medico/admin; enfermeria solo lee.
+    medico = _register()
     headers = _register("enfermeria")
-    historia_id = _historia(headers, CONTENIDO_OK)
+    historia_id = _historia(medico, CONTENIDO_OK)
 
     r = _editar(historia_id, headers, {"motivo_consulta": "Otro motivo"})
     assert r.status_code == 403

@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, require_role
 from core.database import get_db
+from core.security import Role
 from models.consulta import Consulta
 from models.historia import Historia
 from models.patient import Patient
@@ -50,7 +51,8 @@ class PatientConsultaResponse(BaseModel):
 def create_patient(
     body: PatientCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    # HU23: la escritura es de medico/admin; enfermeria es solo lectura.
+    _: User = Depends(require_role(Role.medico, Role.admin)),
 ) -> Patient:
     if db.query(Patient).filter(Patient.dni == body.dni).first():
         raise HTTPException(status_code=409, detail="Ya existe un paciente con ese DNI")
@@ -67,9 +69,11 @@ def list_patients(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ) -> list[Patient]:
-    # El frontend filtra en vivo sobre esta lista; 1000 cubre el volumen
-    # del caso de estudio (20-24 pacientes/dia) sin perder el buscador.
-    return db.query(Patient).order_by(Patient.id.desc()).limit(1000).all()
+    # El frontend filtra en vivo sobre esta lista; 10000 cubre el volumen
+    # del caso de estudio (20-24 pacientes/dia, ~6000/anio) sin perder el
+    # buscador. El limite anterior (1000) dejo de alcanzar y descartaba
+    # pacientes antiguos del listado.
+    return db.query(Patient).order_by(Patient.id.desc()).limit(10000).all()
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)

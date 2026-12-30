@@ -111,7 +111,8 @@ class ConsultaResponse(BaseModel):
 def create_consulta(
     body: ConsultaCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    # HU23: alta solo de medico/admin; enfermeria es solo lectura.
+    current_user: User = Depends(require_role(Role.medico, Role.admin)),
 ) -> Consulta:
     if db.get(Patient, body.patient_id) is None:
         raise HTTPException(status_code=404, detail="Paciente no encontrado")

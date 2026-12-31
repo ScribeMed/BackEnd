@@ -49,6 +49,7 @@ class AuditEntryResponse(BaseModel):
     id: int
     historia_id: int
     user_id: int | None
+    username: str | None = None
     diff: dict
     created_at: datetime
 
@@ -317,17 +318,35 @@ def get_audit(
     historia_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
-) -> list[AuditLog]:
+) -> list[AuditEntryResponse]:
     """HU13: historial de ediciones FHIR de la historia (mas reciente primero)."""
     historia = db.get(Historia, historia_id)
     if historia is None:
         raise HTTPException(status_code=404, detail="Historia no encontrada")
-    return (
+    entradas = (
         db.query(AuditLog)
         .filter(AuditLog.historia_id == historia_id)
         .order_by(AuditLog.created_at.desc())
         .all()
     )
+    # HU13: se resuelve el nombre de usuario para no mostrar solo "usuario #id"
+    user_ids = {e.user_id for e in entradas if e.user_id is not None}
+    nombres = (
+        {u.id: u.username for u in db.query(User).filter(User.id.in_(user_ids)).all()}
+        if user_ids
+        else {}
+    )
+    return [
+        AuditEntryResponse(
+            id=e.id,
+            historia_id=e.historia_id,
+            user_id=e.user_id,
+            username=nombres.get(e.user_id) if e.user_id is not None else None,
+            diff=e.diff,
+            created_at=e.created_at,
+        )
+        for e in entradas
+    ]
 
 
 @router.post("/{historia_id}/confirmar", response_model=HistoriaResponse)

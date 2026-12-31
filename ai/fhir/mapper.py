@@ -8,7 +8,7 @@ import uuid
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 
 # ---------------------------------------------------------------------------
@@ -334,3 +334,89 @@ def summarize(bundle: dict[str, Any]) -> dict[str, int]:
         rtype = entry.get("resource", {}).get("resourceType", "?")
         counts[rtype] = counts.get(rtype, 0) + 1
     return counts
+
+
+def contenido_desde_bundle(
+    bundle: dict[str, Any], previo: dict[str, Any]
+) -> dict[str, Any]:
+    """Reconstruye la vista de contenido desde un Bundle FHIR (HU11/HU13).
+
+    Sincroniza la edicion hecha en el editor FHIR (PUT /historias/{id}/fhir)
+    con la vista de secciones para que ambas no queden divergentes:
+
+    - Campos representados en FHIR (motivo, sintomas, examen fisico,
+      diagnostico, tratamiento, seguimiento, alergias) se leen de los
+      recursos del Bundle.
+    - Campos que no viajan al Bundle (antecedentes, dudas) conservan el
+      valor previo: el FHIR no los representa y se perdarian.
+    """
+    base = dict(previo or {})
+    entries = bundle.get("entry") if isinstance(bundle, dict) else None
+    recursos = [
+        e.get("resource", {})
+        for e in (entries or [])
+        if isinstance(e, dict) and isinstance(e.get("resource"), dict)
+    ]
+
+    def _observacion(texto: str) -> str | None:
+        for r in recursos:
+            if r.get("resourceType") != "Observation":
+                continue
+            if str((r.get("code") or {}).get("text") or "").strip() == texto:
+                return str(r.get("valueString") or "")
+        return None
+
+    contenido = dict(base)
+    contenido.setdefault("motivo_consulta", "")
+
+    motivo = _observacion("Motivo de consulta")
+    if motivo is not None:
+        contenido["motivo_consulta"] = motivo
+
+    examen = _observacion("Examen fisico")
+    if examen is not None:
+        contenido["examen_fisico"] = examen
+
+    sintomas_txt = _observacion("Sintomas referidos")
+    if sintomas_txt is not None:
+        contenido["sintomas"] = [
+            s.strip() for s in sintomas_txt.split(",") if s.strip()
+        ]
+
+    condiciones = [
+        str((r.get("code") or {}).get("text") or "").strip()
+        for r in recursos
+        if r.get("resourceType") == "Condition"
+    ]
+    contenido["diagnostico"] = "; ".join(c for c in condiciones if c)
+
+    medicamentos = [
+        str((r.get("medicationCodeableConcept") or {}).get("text") or "").strip()
+        for r in recursos
+        if r.get("resourceType") == "MedicationRequest"
+    ]
+    contenido["tratamiento"] = "; ".join(m for m in medicamentos if m)
+
+    notas = [
+        str(n.get("text") or "").strip()
+        for r in recursos
+        if r.get("resourceType") == "MedicationRequest"
+        for n in (r.get("note") or [])
+        if isinstance(n, dict) and str(n.get("text") or "").strip()
+    ]
+    if notas:
+        contenido["seguimiento"] = notas[0]
+
+    alergias = [
+        str((r.get("code") or {}).get("text") or "").strip()
+        for r in recursos
+        if r.get("resourceType") == "AllergyIntolerance"
+    ]
+    contenido["alergias"] = [a for a in alergias if a]
+
+    try:
+        return HistoriaClinica.model_validate(contenido).model_dump()
+    except ValidationError:
+        # Bundle fuera del esquima esperado: se conserva el contenido previo
+        # (el guardado del FHIR no debe fallar por la sincronizacion)
+        return base

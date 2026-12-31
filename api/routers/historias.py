@@ -6,7 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
-from ai.fhir.mapper import HistoriaClinica, build_bundle, summarize
+from ai.fhir.mapper import (
+    HistoriaClinica,
+    build_bundle,
+    contenido_desde_bundle,
+    summarize,
+)
 from api.dependencies import get_current_user, require_role
 from core.database import get_db
 from core.security import Role
@@ -189,6 +194,9 @@ def update_fhir(
     delta = _diff_bundle(historia.fhir_json or {}, body)
 
     historia.fhir_json = body
+    # Sincroniza la vista de secciones con el Bundle editado: sin esto el
+    # FHIR y el contenido quedaban divergentes (HU11/HU13).
+    historia.contenido = contenido_desde_bundle(body, historia.contenido or {})
     historia.status = "revision"
     db.commit()
     db.refresh(historia)
@@ -309,7 +317,7 @@ def update_contenido(
         fhir=bundle,
         fhir_summary=summarize(bundle),
         secciones_revisadas=historia.secciones_revisadas or {},
-        rag_context=[],
+        rag_context=historia.rag_context or [],
     )
 
 

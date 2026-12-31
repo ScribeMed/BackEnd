@@ -7,6 +7,9 @@ Cubre:
   sin contenido clinico.
 - HU23: alta de pacientes/consultas/historias requiere medico/admin.
 - JWT: nunca se firma con el secreto por defecto/de ejemplo.
+- 3.1: PUT /fhir sincroniza la vista de contenido (FHIR -> secciones).
+- 3.2: M2 excluye los diffs anidados del Bundle de la tasa de correccion.
+- 3.3: rag_context persistido se devuelve en el GET de la historia.
 """
 
 import io
@@ -216,3 +219,171 @@ def test_jwt_secret_ejemplo_se_reemplaza():
     s = Settings(jwt_secret="tu-secreto-super-seguro-aqui")
     assert s.jwt_secret not in _WEAK_JWT_SECRETS
     assert len(s.jwt_secret) >= 32
+
+
+# ── 3.1: PUT /fhir sincroniza el contenido (FHIR -> secciones) ──────
+
+_BUNDLE_SINCRONIA = {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+        {
+            "resource": {
+                "resourceType": "Condition",
+                "code": {"text": "Hipertension"},
+            }
+        },
+        {
+            "resource": {
+                "resourceType": "Observation",
+                "code": {"text": "Motivo de consulta"},
+                "valueString": "Cefalea de 3 dias",
+            }
+        },
+        {
+            "resource": {
+                "resourceType": "Observation",
+                "code": {"text": "Examen fisico"},
+                "valueString": "PA 120/80",
+            }
+        },
+        {
+            "resource": {
+                "resourceType": "Observation",
+                "code": {"text": "Sintomas referidos"},
+                "valueString": "cefalea, nauseas",
+            }
+        },
+        {
+            "resource": {
+                "resourceType": "MedicationRequest",
+                "medicationCodeableConcept": {"text": "Paracetamol 500 mg"},
+                "note": [{"text": "Control en 7 dias"}],
+            }
+        },
+        {
+            "resource": {
+                "resourceType": "AllergyIntolerance",
+                "code": {"text": "Penicilina"},
+            }
+        },
+    ],
+}
+
+
+def _historia_con_contenido() -> int:
+    """Historia sembrada con contenido clinico previo."""
+    from core.database import SessionLocal
+    from models.historia import Historia
+
+    consulta_id = _consulta_medico()
+    db = SessionLocal()
+    try:
+        historia = Historia(
+            consulta_id=consulta_id,
+            fhir_json={},
+            contenido={
+                "motivo_consulta": "Dolor de cabeza",
+                "sintomas": ["cefalea"],
+                "antecedentes": ["Diabetes tipo 2"],
+                "examen_fisico": "",
+                "diagnostico": "",
+                "tratamiento": "",
+                "seguimiento": "",
+                "alergias": [],
+                "dudas": ["duda previa"],
+            },
+            status="borrador",
+        )
+        db.add(historia)
+        db.commit()
+        return historia.id
+    finally:
+        db.close()
+
+
+def test_put_fhir_sincroniza_el_contenido():
+    """3.1: editar el Bundle FHIR actualiza la vista de secciones."""
+    historia_id = _historia_con_contenido()
+    headers = _register()
+
+    r = client.put(
+        f"/api/v1/historias/{historia_id}/fhir",
+        headers=headers,
+        json=_BUNDLE_SINCRONIA,
+    )
+    assert r.status_code == 200, r.text
+    contenido = r.json()["contenido"]
+
+    # Campos representados en FHIR se reconstruyen desde los recursos
+    assert contenido["diagnostico"] == "Hipertension"
+    assert contenido["motivo_consulta"] == "Cefalea de 3 dias"
+    assert contenido["examen_fisico"] == "PA 120/80"
+    assert contenido["sintomas"] == ["cefalea", "nauseas"]
+    assert contenido["tratamiento"] == "Paracetamol 500 mg"
+    assert contenido["seguimiento"] == "Control en 7 dias"
+    assert contenido["alergias"] == ["Penicilina"]
+    # Campos que el FHIR no representa conservan el valor previo
+    assert contenido["antecedentes"] == ["Diabetes tipo 2"]
+    assert contenido["dudas"] == ["duda previa"]
+
+    # Y persiste en la BD (no solo en la respuesta)
+    r_get = client.get(f"/api/v1/historias/{historia_id}", headers=headers)
+    assert r_get.json()["contenido"]["diagnostico"] == "Hipertension"
+
+
+# ── 3.2: M2 excluye los diffs anidados del Bundle FHIR ──────────────
+
+
+def test_m2_las_ediciones_fhir_no_distorsionan_la_tasa():
+    """3.2: un PUT /fhir genera hojas nested que no cuentan en M2."""
+    from helpers import registrar
+
+    historia_id = _historia_con_contenido()
+    medico = registrar("medico")[1]
+    admin = registrar("admin")[1]
+
+    antes = client.get("/api/v1/admin/metricas", headers=admin).json()
+    campos_antes = antes["ediciones"]["campos_editados"]
+
+    r = client.put(
+        f"/api/v1/historias/{historia_id}/fhir",
+        headers=medico,
+        json=_BUNDLE_SINCRONIA,
+    )
+    assert r.status_code == 200, r.text
+
+    despues = client.get("/api/v1/admin/metricas", headers=admin).json()
+    # El diff del Bundle tiene >10 hojas anidadas; ninguna cuenta en M2
+    assert despues["ediciones"]["campos_editados"] == campos_antes
+
+
+# ── 3.3: rag_context persistido ─────────────────────────────────────
+
+
+def test_rag_context_persistido_se_devuelve_en_el_get():
+    """3.3: las fuentes RAG sobreviven a la recarga de la pagina."""
+    from core.database import SessionLocal
+    from models.historia import Historia
+
+    consulta_id = _consulta_medico()
+    fuentes = [
+        {"id": "f1", "title": "Guia HTA", "type": "pdf", "score": 0.82}
+    ]
+    db = SessionLocal()
+    try:
+        historia = Historia(
+            consulta_id=consulta_id,
+            fhir_json={},
+            contenido={"motivo_consulta": "Control"},
+            rag_context=fuentes,
+        )
+        db.add(historia)
+        db.commit()
+    finally:
+        db.close()
+
+    headers = _register()
+    r = client.get(f"/api/v1/consultas/{consulta_id}/historia", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["rag_context"] == fuentes

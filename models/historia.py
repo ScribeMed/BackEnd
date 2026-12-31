@@ -22,6 +22,9 @@ class Historia(Base):
     secciones_revisadas: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # HU29: tiempo de generacion de la historia en segundos (metrica)
     duracion_generacion_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Fuentes RAG usadas al generar (persistidas: el GET debe devolverlas
+    # aunque la pagina se recargue; antes solo existian en la respuesta)
+    rag_context: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

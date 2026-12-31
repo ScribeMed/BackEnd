@@ -368,7 +368,7 @@ def get_historia_by_consulta(
         contenido=historia.contenido or {},
         fhir=historia.fhir_json or {},
         fhir_summary=summarize(historia.fhir_json or {}),
-        rag_context=[],
+        rag_context=historia.rag_context or [],
         secciones_revisadas=historia.secciones_revisadas or {},
     )
 
@@ -441,6 +441,8 @@ async def generate_historia_endpoint(
         historia_row.status = "borrador"
         # HU21: sin secciones estructuradas no hay nada revisado
         historia_row.secciones_revisadas = {}
+        # Sin generacion valida no hay fuentes RAG que conservar
+        historia_row.rag_context = []
         historia_row.duracion_generacion_s = round(time.perf_counter() - t0, 3)
         db.commit()
         db.refresh(historia_row)
@@ -492,6 +494,11 @@ async def generate_historia_endpoint(
     historia_row.status = "borrador"
     # HU21: al regenerar el contenido cambia -> toca revisar de nuevo
     historia_row.secciones_revisadas = {}
+    # Fuentes RAG: se persisten para que el GET las devuelva tras recargar
+    historia_row.rag_context = [
+        {"id": f["id"], "title": f["title"], "type": f["type"], "score": f["score"]}
+        for f in fragmentos
+    ]
     # HU29: tiempo de generacion (NER + RAG + LLM + mapeo FHIR)
     historia_row.duracion_generacion_s = round(time.perf_counter() - t0, 3)
 

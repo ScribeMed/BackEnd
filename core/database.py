@@ -77,6 +77,13 @@ def init_db() -> None:
                 "confianza_asr DOUBLE PRECISION"
             )
         )
+        # Fuentes RAG utilizadas en la generacion (persistidas, ver 3.3)
+        conn.execute(
+            text(
+                "ALTER TABLE historias ADD COLUMN IF NOT EXISTS rag_context "
+                "JSONB NOT NULL DEFAULT '[]'::jsonb"
+            )
+        )
 
     _seed_admin()
 

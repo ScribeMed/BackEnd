@@ -91,6 +91,16 @@ def generate(
     total_duration = 0
 
     try:
+        # HU08 - doble timeout:
+        #   httpx.Timeout(first_token, connect=10.0) asigna `first_token` a
+        #   TODOS los timeouts (connect/read/write/pool), con connect
+        #   sobrescrito a 10 s para detectar Ollama caido enseguida.
+        #   `first_token` es por lectura: el primer paquete del stream y
+        #   cada pausa entre paquetes esperan como maximo ese valor; una
+        #   espera mayor corta la peticion (httpx.ReadTimeout -> se
+        #   captura mas abajo y se eleva como LLMTimeoutError, HU08).
+        #   El tope TOTAL de generacion no vive aqui: se controla con
+        #   `deadline` dentro del bucle de mas abajo.
         with httpx.Client(
             timeout=httpx.Timeout(first_token, connect=10.0)
         ) as client:

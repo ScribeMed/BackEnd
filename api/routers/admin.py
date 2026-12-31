@@ -259,10 +259,19 @@ def get_metricas(
         q_audit = q_audit.filter(*c_audit)
     n_auditorias = q_audit.count()
     # El diff es un objeto {ruta: {antes, despues}}; se suman sus hojas.
+    # M2: solo cuentan las hojas cuya raiz es un campo clinico del contenido
+    # (p. ej. "diagnostico", "sintomas[0]"). Se excluyen los diffs anidados
+    # del Bundle FHIR (rutas "entry[i].resource..."): un solo cambio del
+    # editor FHIR generaria decenas de hojas y distorsionaria la tasa.
     diffs = db.query(AuditLog.diff)
     if c_audit:
         diffs = diffs.filter(*c_audit)
-    campos_editados = sum(len(d or {}) for (d,) in diffs.all())
+    campos_editados = sum(
+        1
+        for (d,) in diffs.all()
+        for ruta in (d or {})
+        if ruta.split(".", 1)[0].split("[", 1)[0] in CAMPOS_CLINICOS
+    )
     n_confirmadas = (
         db.scalar(
             select(func.count(func.distinct(Historia.id))).filter(
